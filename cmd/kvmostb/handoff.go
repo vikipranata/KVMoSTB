@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"sort"
 	"sync"
 	"time"
 )
@@ -79,19 +80,76 @@ func decodeHandoffBody(r *http.Request, body any) {
 	_ = json.NewDecoder(r.Body).Decode(body)
 }
 
-// handleHandoffRequest is called by a waiting tab: the current stream owner
-// becomes the one being asked.
+// presenceTTL is how long a tab counts as live without a status poll.
+const presenceTTL = 20 * time.Second
+
+// presence tracks live console tabs by cid: every status poll touches a tab,
+// the bye beacon drops it. Liveness, not stream ownership, is what makes the
+// handshake fire (design rev 2).
+type presence struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (p *presence) touch(cid string, now time.Time) {
+	if cid == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.seen == nil {
+		p.seen = make(map[string]time.Time)
+	}
+	p.seen[cid] = now
+}
+
+func (p *presence) bye(cid string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.seen, cid)
+}
+
+// live returns the cids seen within presenceTTL, newest first.
+func (p *presence) live(now time.Time) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	live := make([]string, 0, len(p.seen))
+	for cid, at := range p.seen {
+		if now.Sub(at) <= presenceTTL {
+			live = append(live, cid)
+		}
+	}
+	sort.Slice(live, func(i, j int) bool { return p.seen[live[i]].After(p.seen[live[j]]) })
+	return live
+}
+
+// handleSessionBye drops the calling tab from presence on page hide.
+func (r *Runtime) handleSessionBye(w http.ResponseWriter, req *http.Request) {
+	var body struct {
+		CID string `json:"cid"`
+	}
+	decodeHandoffBody(req, &body)
+	r.presence.bye(body.CID)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// handleHandoffRequest is called by a waiting tab: the newest live session
+// other than the requester becomes the one being asked.
 func (r *Runtime) handleHandoffRequest(w http.ResponseWriter, req *http.Request) {
 	var body struct {
 		CID string `json:"cid"`
 	}
 	decodeHandoffBody(req, &body)
-	owner := ""
-	if r.Capture != nil {
-		owner = r.Capture.StreamClientID()
+	now := time.Now()
+	from := ""
+	for _, cid := range r.presence.live(now) {
+		if cid != body.CID {
+			from = cid
+			break
+		}
 	}
-	r.handoff.request(owner, time.Now())
-	writeJSON(w, http.StatusOK, r.handoff.snapshot(time.Now()))
+	r.handoff.request(from, now)
+	writeJSON(w, http.StatusOK, r.handoff.snapshot(now))
 }
 
 // handleHandoffAnswer carries the holding tab's decision back to the server.

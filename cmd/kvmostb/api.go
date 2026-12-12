@@ -30,6 +30,8 @@ type Runtime struct {
 	Gadget *gadget.Gadget
 	// handoff tracks the in-flight stream takeover question.
 	handoff handoffState
+	// presence tracks live console tabs by cid.
+	presence presence
 }
 
 // resolutionMu serialises resolution changes: StopVideoCapture followed by
@@ -76,6 +78,7 @@ func (r *Runtime) buildRouter() http.Handler {
 	/* Stream takeover handshake */
 	mux.HandleFunc("/api/handoff/request", r.handleHandoffRequest)
 	mux.HandleFunc("/api/handoff/answer", r.handleHandoffAnswer)
+	mux.HandleFunc("/api/session/bye", r.handleSessionBye)
 
 	/* Web console (embedded) */
 	mux.Handle("/", webHandler())
@@ -123,6 +126,7 @@ type statusResponse struct {
 	PowerOnMAC     string       `json:"power_on_mac"`
 	PowerOnError   string       `json:"power_on_error"`
 	StreamCID      string       `json:"stream_cid"`
+	StreamSessions []string     `json:"stream_sessions"`
 	StreamHandoff  *handoffInfo `json:"stream_handoff"`
 	Version        string       `json:"version"`
 }
@@ -152,7 +156,10 @@ func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
 	} else {
 		status.StreamInfo = "video offline: capture device unavailable"
 	}
-	status.StreamHandoff = r.handoff.snapshot(time.Now())
+	now := time.Now()
+	r.presence.touch(req.URL.Query().Get("cid"), now)
+	status.StreamSessions = r.presence.live(now)
+	status.StreamHandoff = r.handoff.snapshot(now)
 	if r.Gadget != nil {
 		status.UDCState = r.Gadget.UDCState()
 		status.ISOFile = r.Gadget.ISOFile()
