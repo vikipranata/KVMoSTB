@@ -10,8 +10,9 @@ Environment=PATH=/usr/lib/kvmostb/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/
 Type=oneshot
 RemainAfterExit=yes
 # The first attempt can fail with EBUSY while stale configfs state still holds
-# a UDC that cannot unbind, so retry for up to 10 seconds.
-ExecStart=/bin/sh -c "for i in 1 2 3 4 5; do /usr/bin/kvmostb -gadget-init && break; sleep 2; done"
+# a UDC that cannot unbind, so retry for up to 10 seconds. The unit must fail
+# when every attempt fails, so success exits early and the loop ends in 1.
+ExecStart=/bin/sh -c "for i in 1 2 3 4 5; do /usr/bin/kvmostb -gadget-init && exit 0; sleep 2; done; exit 1"
 
 [Install]
 WantedBy=multi-user.target

@@ -7,8 +7,10 @@ mkdir -p /var/lib/kvmostb/iso
 # Copy the example config once and never overwrite a configured file.
 if [ ! -f /etc/kvmostb/kvmostb.env ]; then
 	cp /etc/kvmostb/kvmostb.env.example /etc/kvmostb/kvmostb.env
-	chmod 600 /etc/kvmostb/kvmostb.env
 fi
+# Reassert the permission on every run: an upgrade must not keep a looser
+# mode left by an earlier packaging or a manual edit.
+chmod 600 /etc/kvmostb/kvmostb.env
 
 # Enable at boot, then start. Restarting the daemon makes an upgrade load the new binary.
 if [ -d /run/systemd/system ]; then
