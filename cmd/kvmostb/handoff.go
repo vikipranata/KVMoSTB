@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -15,9 +16,12 @@ import (
 const handoffTimeout = 30 * time.Second
 
 // handoffInfo is the /api/status view of a takeover question: who is asked
-// (from), where it stands (action) and how long is left (seconds_left).
+// (from), who asked (to), where it stands (action) and how long is left
+// (seconds_left). Only the two named tabs act on the answer; other tabs see
+// the broadcast and stay inert.
 type handoffInfo struct {
 	From        string `json:"from"`
+	To          string `json:"to"`
 	Action      string `json:"action"` // pending, allow, deny, expired
 	SecondsLeft int    `json:"seconds_left"`
 }
@@ -27,14 +31,15 @@ type handoffInfo struct {
 type handoffState struct {
 	mu       sync.Mutex
 	from     string
+	to       string
 	action   string
 	deadline time.Time
 }
 
-func (s *handoffState) request(owner string, now time.Time) {
+func (s *handoffState) request(owner, requester string, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.from, s.action, s.deadline = owner, "pending", now.Add(handoffTimeout)
+	s.from, s.to, s.action, s.deadline = owner, requester, "pending", now.Add(handoffTimeout)
 }
 
 // answer records the holding session's decision; a late or foreign answer is
@@ -53,6 +58,17 @@ func (s *handoffState) answer(cid string, allow bool, now time.Time) {
 	}
 }
 
+// closeFor flips a pending question to expired when its addressee leaves, so
+// the waiting tab takes over immediately instead of idling out the window.
+func (s *handoffState) closeFor(cid string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.expire(now)
+	if s.action == "pending" && s.from == cid {
+		s.action = "expired" // addressee gone: the visitor takes over now
+	}
+}
+
 // expire closes the window lazily; every status poll calls it through
 // snapshot, so no goroutine watches the clock.
 func (s *handoffState) expire(now time.Time) {
@@ -68,7 +84,7 @@ func (s *handoffState) snapshot(now time.Time) *handoffInfo {
 	if s.action == "" {
 		return nil
 	}
-	info := handoffInfo{From: s.from, Action: s.action}
+	info := handoffInfo{From: s.from, To: s.to, Action: s.action}
 	if s.action == "pending" {
 		if left := s.deadline.Sub(now); left > 0 {
 			info.SecondsLeft = int(math.Ceil(left.Seconds()))
@@ -135,11 +151,13 @@ func (r *Runtime) handleSessionBye(w http.ResponseWriter, req *http.Request) {
 	}
 	decodeHandoffBody(req, &body)
 	r.presence.bye(body.CID)
+	r.handoff.closeFor(body.CID, time.Now())
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// handleHandoffRequest is called by a waiting tab: the newest live session
-// other than the requester becomes the one being asked.
+// handleHandoffRequest is called by a waiting tab: the stream holder becomes
+// the one being asked when one exists, otherwise the newest live session
+// other than the requester.
 func (r *Runtime) handleHandoffRequest(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("POST required"))
@@ -151,13 +169,22 @@ func (r *Runtime) handleHandoffRequest(w http.ResponseWriter, req *http.Request)
 	decodeHandoffBody(req, &body)
 	now := time.Now()
 	from := ""
-	for _, cid := range r.presence.live(now) {
-		if cid != body.CID {
-			from = cid
-			break
+	if r.Capture != nil {
+		// stream_cid is a "cid#seq" token; the tab identity is the prefix.
+		from, _, _ = strings.Cut(r.Capture.StreamClientID(), "#")
+	}
+	if from == body.CID {
+		from = "" // the requester holds the stream: nobody to ask
+	}
+	if from == "" {
+		for _, cid := range r.presence.live(now) {
+			if cid != body.CID {
+				from = cid
+				break
+			}
 		}
 	}
-	r.handoff.request(from, now)
+	r.handoff.request(from, body.CID, now)
 	writeJSON(w, http.StatusOK, r.handoff.snapshot(now))
 }
 

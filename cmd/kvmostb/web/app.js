@@ -14,6 +14,10 @@
 const $ = (id) => document.getElementById(id);
 
 // Per-tab identity: the server tracks live console tabs by this cid.
+// Client-chosen per-tab id. Collision bound (accepted): two tabs generating
+// the same 8-char cid merge into one presence entry — rare for Math.random,
+// deliberate for scripted reuse. The server's stream token ("cid#seq") is
+// injective per connection; presence and handoff keys stay on the cid.
 const myCID = Math.random().toString(36).slice(2, 10);
 
 async function api(path, opts = {}) {
@@ -86,11 +90,11 @@ async function pollStatus() {
 			if (handoff.action === "allow" || handoff.action === "expired") {
 				waiting = false;
 				$("handoff-wait").hidden = true;
-				attachStream();
+				if (handoff.to === myCID) attachStream();
 			} else if (handoff.action === "deny") {
 				waiting = false;
 				$("handoff-wait").hidden = true;
-				logout();
+				if (handoff.to === myCID) logout();
 			}
 		}
 		if (handoff && handoff.from === myCID) {

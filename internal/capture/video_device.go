@@ -279,6 +279,13 @@ func writeTakeoverFrame(mimeWriter *multipart.Writer) error {
 	return nil
 }
 
+// BeginConsumer claims the single video stream slot for cid and kicks out the
+// previous consumer. ServeVideoStream is the production path; this exported
+// form lets the console's HTTP-layer tests stage an active stream owner.
+func (i *Instance) BeginConsumer(cid string) (*videoConsumer, bool) {
+	return i.beginVideoConsumer(cid)
+}
+
 // beginVideoConsumer claims the single video stream for this consumer and
 // kicks out the previous one (if any). cid identifies the client so the
 // kicked browser can tell via /api/status that it lost the stream.

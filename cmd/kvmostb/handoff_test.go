@@ -5,12 +5,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"kvmostb/internal/capture"
 )
 
 func TestHandoffRequestSetsPendingFromOwner(t *testing.T) {
 	var s handoffState
 	now := time.Now()
-	s.request("old-cid", now)
+	s.request("old-cid", "visitor", now)
 	info := s.snapshot(now)
 	if info == nil {
 		t.Fatal("snapshot nil after request")
@@ -29,7 +31,7 @@ func TestHandoffRequestSetsPendingFromOwner(t *testing.T) {
 func TestHandoffAnswerFlipsAction(t *testing.T) {
 	now := time.Now()
 	allow := handoffState{}
-	allow.request("old-cid", now)
+	allow.request("old-cid", "visitor", now)
 	allow.answer("someone-else", true, now)
 	if info := allow.snapshot(now); info.Action != "pending" {
 		t.Fatalf("foreign answer changed action to %q, want pending", info.Action)
@@ -40,7 +42,7 @@ func TestHandoffAnswerFlipsAction(t *testing.T) {
 	}
 
 	deny := handoffState{}
-	deny.request("old-cid", now)
+	deny.request("old-cid", "visitor", now)
 	deny.answer("old-cid", false, now)
 	if info := deny.snapshot(now); info.Action != "deny" {
 		t.Fatalf("Action = %q, want deny", info.Action)
@@ -50,7 +52,7 @@ func TestHandoffAnswerFlipsAction(t *testing.T) {
 func TestHandoffExpiresAfterDeadline(t *testing.T) {
 	var s handoffState
 	start := time.Now()
-	s.request("old-cid", start)
+	s.request("old-cid", "visitor", start)
 	if info := s.snapshot(start.Add(29 * time.Second)); info.Action != "pending" {
 		t.Fatalf("Action at +29s = %q, want pending", info.Action)
 	}
@@ -63,7 +65,7 @@ func TestHandoffExpiresAfterDeadline(t *testing.T) {
 func TestHandoffLateAnswerIgnored(t *testing.T) {
 	var s handoffState
 	start := time.Now()
-	s.request("old-cid", start)
+	s.request("old-cid", "visitor", start)
 	s.answer("old-cid", true, start.Add(31*time.Second))
 	if info := s.snapshot(start.Add(32 * time.Second)); info.Action != "expired" {
 		t.Fatalf("Action = %q, want expired (late answer ignored)", info.Action)
@@ -82,8 +84,8 @@ func TestHandoffNilWhenNeverRequested(t *testing.T) {
 func TestHandoffRequestReplacesPending(t *testing.T) {
 	var s handoffState
 	start := time.Now()
-	s.request("first-owner", start)
-	s.request("second-owner", start.Add(20*time.Second))
+	s.request("first-owner", "visitor", start)
+	s.request("second-owner", "visitor", start.Add(20*time.Second))
 	info := s.snapshot(start.Add(21 * time.Second))
 	if info.From != "second-owner" || info.Action != "pending" || info.SecondsLeft != 29 {
 		t.Fatalf("snapshot = %+v, want pending from second-owner with 29s left", info)
@@ -146,4 +148,68 @@ func TestHandoffRequestTargetsNewestOtherSession(t *testing.T) {
 	if info == nil || info.From != "new-tab" {
 		t.Fatalf("handoff = %+v, want pending from new-tab", info)
 	}
+}
+
+// The question carries its requester so only the waiting tab acts on the
+// answer; other tabs see the broadcast but stay inert.
+func TestHandoffSnapshotCarriesRequester(t *testing.T) {
+	var s handoffState
+	s.request("holder", "visitor", time.Now())
+	info := s.snapshot(time.Now())
+	if info.To != "visitor" {
+		t.Fatalf("To = %q, want visitor", info.To)
+	}
+}
+
+// A bye from the addressee closes the question immediately: the visitor
+// takes over now instead of waiting out the 30 s window.
+func TestHandoffCloseForOnlyAddressee(t *testing.T) {
+	var s handoffState
+	start := time.Now()
+	s.request("holder", "visitor", start)
+	s.closeFor("stranger", start.Add(time.Second))
+	if info := s.snapshot(start.Add(2 * time.Second)); info.Action != "pending" {
+		t.Fatalf("foreign close flipped action to %q", info.Action)
+	}
+	s.closeFor("holder", start.Add(3*time.Second))
+	if info := s.snapshot(start.Add(4 * time.Second)); info.Action != "expired" {
+		t.Fatalf("Action = %q, want expired after addressee bye", info.Action)
+	}
+}
+
+// The bye endpoint must close an open question from the departing tab.
+func TestHandoffByeEndpointExpiresQuestion(t *testing.T) {
+	rt := &Runtime{}
+	rt.presence.touch("holder", time.Now())
+	rt.handleHandoffRequest(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/handoff/request",
+		strings.NewReader(`{"cid":"visitor"}`)))
+	rt.handleSessionBye(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/session/bye",
+		strings.NewReader(`{"cid":"holder"}`)))
+	info := rt.handoff.snapshot(time.Now())
+	if info == nil || info.Action != "expired" {
+		t.Fatalf("handoff = %+v, want expired after holder bye", info)
+	}
+}
+
+// The addressee is the stream holder when one exists, not merely the newest
+// presence entry: a newer poller does not steal the question.
+func TestHandoffAddresseeIsStreamHolder(t *testing.T) {
+	rt := &Runtime{}
+	cap := &capture.Instance{}
+	consumer, _ := cap.BeginConsumer("holder")
+	rt.Capture = cap
+	start := time.Now()
+	rt.presence.touch("holder", start)
+	rt.presence.touch("newer-tab", start.Add(time.Second)) // newest by presence
+	rec := httptest.NewRecorder()
+	rt.handleHandoffRequest(rec, httptest.NewRequest("POST", "/api/handoff/request",
+		strings.NewReader(`{"cid":"visitor"}`)))
+	info := rt.handoff.snapshot(start.Add(2 * time.Second))
+	if info == nil || info.From != "holder" {
+		t.Fatalf("From = %+v, want holder (stream owner, not newest presence)", info)
+	}
+	if info.To != "visitor" {
+		t.Fatalf("To = %q, want visitor", info.To)
+	}
+	_ = consumer
 }
