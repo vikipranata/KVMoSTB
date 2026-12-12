@@ -89,6 +89,8 @@ type Gadget struct {
 	mouse    *os.File
 	// fileMu guards the hidg handles against the async writer goroutines.
 	fileMu sync.Mutex
+	// isoMu guards isoFile: /api/status reads it while a swap writes it.
+	isoMu sync.Mutex
 	// kbdNode and mouseNode override /dev/hidg0 and /dev/hidg1; tests point them at temp files.
 	kbdNode   string
 	mouseNode string
@@ -308,6 +310,8 @@ func (g *Gadget) attachStorage(path string) error {
 // SetISOFile swaps the mass-storage backing file, or removes the function when
 // path is empty. The UDC rebinds, so the target re-enumerates the CD-ROM.
 func (g *Gadget) SetISOFile(path string) error {
+	g.isoMu.Lock()
+	defer g.isoMu.Unlock()
 	logging.Infof("SetISOFile: %s -> %s", orNone(g.isoFile), orNone(path))
 	if err := g.unbindUDC(); err != nil {
 		// The unbind write can fail after the UDC was released, so check the real
@@ -409,7 +413,11 @@ func (g *Gadget) MouseFile() *os.File {
 }
 
 // ISOFile returns the current mass-storage backing file ("" = none).
-func (g *Gadget) ISOFile() string { return g.isoFile }
+func (g *Gadget) ISOFile() string {
+	g.isoMu.Lock()
+	defer g.isoMu.Unlock()
+	return g.isoFile
+}
 
 // UDCState returns the current UDC state string (e.g. "configured").
 func (g *Gadget) UDCState() string {

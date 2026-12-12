@@ -207,16 +207,25 @@ func orNone(value string) string {
 }
 
 // startupMode applies STREAM_RESOLUTION and STREAM_FPS, falling back to the
-// default when they are invalid or not offered by the dongle.
+// default when they are invalid or not offered by the dongle. The default is
+// itself revalidated against the menu; when the dongle does not offer it, the
+// first menu entry wins so the capture always starts on a real mode.
 func startupMode(menu []capture.SizeInfo) *capture.CaptureResolution {
 	mode, err := capture.ParseStreamMode(os.Getenv("STREAM_RESOLUTION"), os.Getenv("STREAM_FPS"))
 	if err == nil {
 		err = capture.ValidateResolution(menu, &mode)
 	}
 	if err != nil {
-		logging.Warnf("%v; starting at %dx%d @ %d fps", err,
-			capture.DefaultResolution.Width, capture.DefaultResolution.Height, capture.DefaultResolution.FPS)
 		def := capture.DefaultResolution
+		if vErr := capture.ValidateResolution(menu, &def); vErr != nil && len(menu) > 0 {
+			m := menu[0]
+			fallback := capture.CaptureResolution{Width: m.Width, Height: m.Height, FPS: m.FPS[0]}
+			logging.Warnf("%v; starting at the first offered mode %dx%d @ %d fps", err,
+				fallback.Width, fallback.Height, fallback.FPS)
+			return &fallback
+		}
+		logging.Warnf("%v; starting at %dx%d @ %d fps", err,
+			def.Width, def.Height, def.FPS)
 		return &def
 	}
 	return &mode

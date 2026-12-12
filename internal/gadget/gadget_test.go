@@ -1,6 +1,10 @@
 package gadget
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // TestReportDescriptorsMatchReportLength parses the HID report descriptors
 // and asserts the summed Input/Output bits equal the report sizes the code
@@ -76,4 +80,25 @@ func parseReportBits(desc []byte) (in, out, opens, closes int) {
 		i += 1 + n
 	}
 	return
+}
+
+// isoFile is read by /api/status while a swap runs; both sides take isoMu.
+func TestISOFileSwapRaceFree(t *testing.T) {
+	dir := t.TempDir()
+	kp := filepath.Join(dir, "hidg0")
+	mp := filepath.Join(dir, "hidg1")
+	os.WriteFile(kp, nil, 0644)
+	os.WriteFile(mp, nil, 0644)
+	g := &Gadget{path: dir, kbdNode: kp, mouseNode: mp}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 50; i++ {
+			_ = g.SetISOFile("")
+		}
+	}()
+	for i := 0; i < 200; i++ {
+		_ = g.ISOFile()
+	}
+	<-done
 }

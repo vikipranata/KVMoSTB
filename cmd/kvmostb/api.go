@@ -10,6 +10,7 @@ import (
 	"kvmostb/internal/logging"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -355,8 +356,32 @@ func (r *Runtime) handleISOMount(w http.ResponseWriter, req *http.Request) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("only .iso files are allowed"))
 			return
 		}
-		if _, err := os.Stat(path); err != nil {
+		info, err := os.Stat(path)
+		if err != nil {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("file not found: %s", path))
+			return
+		}
+		if info.IsDir() {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("not a file: %s", path))
+			return
+		}
+		// Confinement: the target's CD-ROM may only be backed by a file
+		// inside the search roots (symlinks resolve first).
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("unresolvable path: %s", path))
+			return
+		}
+		clean := filepath.Clean(resolved)
+		inPool := false
+		for _, root := range iso.Roots() {
+			if clean == root || strings.HasPrefix(clean, root+string(os.PathSeparator)) {
+				inPool = true
+				break
+			}
+		}
+		if !inPool {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("iso not in search roots: %s", path))
 			return
 		}
 	}
