@@ -10,14 +10,16 @@ Backward-compatible with 1.1.0. Upgrade with `dpkg -i`; the existing
 
 ### Added
 
-- Stream takeover handshake. A second browser no longer steals the stream in
-  silence: it asks the holder, which has 30 seconds to answer. Allow logs the
-  holder out and the visitor streams; Deny logs the visitor out and the holder
-  keeps streaming; no answer means the visitor takes over and the holder logs
-  out. The visitor sees a countdown over the video while waiting. Routes:
-  `POST /api/handoff/request` and `POST /api/handoff/answer`; `/api/status`
-  gains `stream_cid` and `stream_handoff`. Not tested live: the Deny path and
-  the 30-second timeout (unit-tested only); Allow was verified on the device.
+- Stream takeover handshake. The trigger is "another console tab is live", not
+  "who holds the video": every tab heartbeats its id on the status poll and the
+  server keeps a 20-second presence registry, so an old session that is logged
+  in with the video down still gets the popup. A second browser waits behind a
+  countdown instead of stealing the stream, and the holder has 30 seconds to
+  answer. Allow logs the holder out and the visitor streams; Deny logs the
+  visitor out and the holder keeps streaming; no answer means the visitor takes
+  over and the holder logs out. Routes: `POST /api/handoff/request`,
+  `POST /api/handoff/answer` and `POST /api/session/bye`; `/api/status` gains
+  `stream_cid`, `stream_sessions` and `stream_handoff`.
 
 ### Changed
 

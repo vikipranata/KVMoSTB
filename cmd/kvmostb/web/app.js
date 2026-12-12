@@ -95,6 +95,7 @@ async function pollStatus() {
 		}
 		if (handoff && handoff.from === myCID) {
 			if (handoff.action === "pending" && $("handoff-modal").hidden) showHandoffModal();
+			if (handoff.action !== "pending") $("handoff-modal").hidden = true;
 			if (handoff.action === "expired") {
 				heldAway = true;
 				logout();
