@@ -57,3 +57,26 @@ func TestValidateResolution(t *testing.T) {
 		t.Fatal("nil resolution should be invalid")
 	}
 }
+
+func TestParseStreamMode(t *testing.T) {
+	ok := []struct {
+		res, fps string
+		want     CaptureResolution
+	}{
+		{"1920x1080", "30", CaptureResolution{1920, 1080, 30}},
+		{"", "", DefaultResolution},
+		{"1920x1080", "", CaptureResolution{1920, 1080, DefaultResolution.FPS}},
+		{"", "60", CaptureResolution{DefaultResolution.Width, DefaultResolution.Height, 60}},
+	}
+	for _, c := range ok {
+		got, err := ParseStreamMode(c.res, c.fps)
+		if err != nil || got != c.want {
+			t.Errorf("ParseStreamMode(%q, %q) = %v, %v; want %v", c.res, c.fps, got, err, c.want)
+		}
+	}
+	for _, c := range [][2]string{{"1920*1080", "30"}, {"1920x", "30"}, {"1920x1080", "0"}, {"1920x1080", "abc"}, {"0x0", "30"}} {
+		if _, err := ParseStreamMode(c[0], c[1]); err == nil {
+			t.Errorf("ParseStreamMode(%q, %q) should fail", c[0], c[1])
+		}
+	}
+}

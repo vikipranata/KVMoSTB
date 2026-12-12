@@ -20,6 +20,8 @@ package capture
 import (
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // FixedResolutions is the resolution set offered by the UI, largest first.
@@ -33,6 +35,29 @@ var FixedFPS = []int{25, 30, 60}
 
 // DefaultResolution is the stream mode used at startup.
 var DefaultResolution = CaptureResolution{Width: 1280, Height: 720, FPS: 30}
+
+// ParseStreamMode reads STREAM_RESOLUTION ("1920x1080") and STREAM_FPS ("30").
+// An empty value keeps that part of DefaultResolution.
+func ParseStreamMode(res, fps string) (CaptureResolution, error) {
+	mode := DefaultResolution
+	if res != "" {
+		w, h, ok := strings.Cut(res, "x")
+		width, errW := strconv.Atoi(w)
+		height, errH := strconv.Atoi(h)
+		if !ok || errW != nil || errH != nil || width <= 0 || height <= 0 {
+			return mode, fmt.Errorf("STREAM_RESOLUTION %q is not WIDTHxHEIGHT", res)
+		}
+		mode.Width, mode.Height = width, height
+	}
+	if fps != "" {
+		n, err := strconv.Atoi(fps)
+		if err != nil || n <= 0 {
+			return mode, fmt.Errorf("STREAM_FPS %q is not a positive number", fps)
+		}
+		mode.FPS = n
+	}
+	return mode, nil
+}
 
 // BuildStreamMenu intersects the fixed menu with the device's advertised modes,
 // dropping sizes the device lacks or offers with none of the fixed frame rates.

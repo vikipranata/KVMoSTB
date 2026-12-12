@@ -108,7 +108,7 @@ func runDaemon() {
 	if err != nil {
 		logging.Errorf("video capture unavailable (%s): %v - video offline", videoDev, err)
 		cam = nil
-	} else if err := cam.StartVideoCapture(&capture.DefaultResolution); err != nil {
+	} else if err := cam.StartVideoCapture(startupMode(cam.StreamMenu)); err != nil {
 		logging.Errorf("video capture failed to start: %v - video offline", err)
 		cam = nil
 	} else {
@@ -184,4 +184,20 @@ func orNone(value string) string {
 		return "(none)"
 	}
 	return value
+}
+
+// startupMode applies STREAM_RESOLUTION and STREAM_FPS, falling back to the
+// default when they are invalid or not offered by the dongle.
+func startupMode(menu []capture.SizeInfo) *capture.CaptureResolution {
+	mode, err := capture.ParseStreamMode(os.Getenv("STREAM_RESOLUTION"), os.Getenv("STREAM_FPS"))
+	if err == nil {
+		err = capture.ValidateResolution(menu, &mode)
+	}
+	if err != nil {
+		logging.Warnf("%v; starting at %dx%d @ %d fps", err,
+			capture.DefaultResolution.Width, capture.DefaultResolution.Height, capture.DefaultResolution.FPS)
+		def := capture.DefaultResolution
+		return &def
+	}
+	return &mode
 }
