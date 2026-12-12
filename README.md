@@ -286,19 +286,19 @@ Run the tests, then build the package:
 ```sh
 go test ./...
 ./packaging/fetch-deps.sh
-./packaging/build-deb.sh                  # dist/kvmostb_1.1.0_arm64.deb
-VERSION=1.1.1 ./packaging/build-deb.sh    # another version
+./packaging/build-deb.sh                  # needs VERSION; e.g. below
+VERSION=1.1.1 ./packaging/build-deb.sh    # dist/kvmostb_1.1.1_arm64.deb
 ```
 
 To build on the STB itself, install `gcc` and run `go build -o kvmostb ./cmd/kvmostb`.
 
 ### Releases
 
-Pushing a tag such as `v1.1.0` starts `.github/workflows/release.yml`. It runs the tests, fetches the bundled tools, builds `kvmostb_1.1.0_arm64.deb`, checks that the binary is arm64, and attaches the package and its SHA-256 checksum to a GitHub release.
+Pushing a tag such as `v1.1.1` starts `.github/workflows/release.yml`. It runs the tests, fetches the bundled tools, builds `kvmostb_1.1.1_arm64.deb`, checks that the binary is arm64, and attaches the package and its SHA-256 checksum to a GitHub release.
 
 ```sh
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.1
+git push origin v1.1.1
 ```
 
 The workflow can also run by hand from the Actions tab with a version number. That run keeps the package as a build artifact and does not publish a release.
@@ -309,7 +309,7 @@ The workflow can also run by hand from the Actions tab with a version number. Th
 2. Install it. The package has no dependencies, so this works offline:
 
    ```sh
-   sudo dpkg -i kvmostb_1.1.0_arm64.deb
+   sudo dpkg -i kvmostb_1.1.1_arm64.deb
    ```
 
    It puts `v4l2-ctl`, `modprobe` and `etherwake` in `/usr/lib/kvmostb/bin`, with their libraries in a private folder. Only the two KVMoSTB services have that folder on their `PATH`.

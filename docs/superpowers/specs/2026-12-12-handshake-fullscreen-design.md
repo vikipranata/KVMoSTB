@@ -1,4 +1,4 @@
-# Takeover handshake + stripped fullscreen — design
+# Takeover handshake and stripped fullscreen: design
 
 Date: 2026-12-12 · Branch: `feat/ui-revamp` · Version target: 1.1.1
 
@@ -35,14 +35,14 @@ valid for 12 h".
   not streaming. The decision matrix above is unchanged.
 - Client re-attach rule: on stream error, re-attach only when nobody else holds
   the stream (`stream_cid` empty or mine). When another live session holds it,
-  the tab joins the waiting flow instead of stealing back — this also kills the
+  the tab joins the waiting flow instead of stealing back, which also kills the
   hidden-tab ping-pong (background tabs poll at ~1/min and go stale, so the
   returning tab must ask, not steal).
 
 `stream_cid` stays in `/api/status` (stream ownership display); the handshake no
 longer reads it as the trigger.
 
-## Takeover handshake — decision matrix (Viki, 2026-12-12)
+## Takeover handshake decision matrix (Viki, 2026-12-12)
 
 | Old session | New session |
 |---|---|
