@@ -122,6 +122,7 @@ type statusResponse struct {
 	PowerOnSource  string       `json:"power_on_source"`
 	PowerOnMAC     string       `json:"power_on_mac"`
 	PowerOnError   string       `json:"power_on_error"`
+	StreamCID      string       `json:"stream_cid"`
 	StreamHandoff  *handoffInfo `json:"stream_handoff"`
 	Version        string       `json:"version"`
 }
@@ -147,6 +148,7 @@ func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
 		status.Height = height
 		status.FPS = fps
 		status.BitrateBps = r.Capture.GetBitrateBps()
+		status.StreamCID = r.Capture.StreamClientID()
 	} else {
 		status.StreamInfo = "video offline: capture device unavailable"
 	}

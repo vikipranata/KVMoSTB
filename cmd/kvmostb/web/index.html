@@ -83,6 +83,28 @@
 	}
 	.no-signal__title { margin: 0; font-size: var(--style-text-xl); font-weight: 700; color: var(--style-text-primary); }
 	.no-signal__text { margin: 0; max-width: 52ch; font-size: var(--style-text-sm); color: var(--style-text-secondary); }
+	/* Handshake: countdown overlay for the waiting visitor, dialog for the holder. */
+	.handoff-wait {
+		position: absolute; inset: 0; z-index: 5;
+		display: flex; align-items: center; justify-content: center;
+		background: rgba(0, 0, 0, 0.72);
+		font-size: var(--style-text-sm); color: var(--style-text-inverse);
+	}
+	.handoff-modal {
+		position: fixed; inset: 0; z-index: 40;
+		display: flex; align-items: center; justify-content: center;
+		padding: var(--style-spacing-4); background: rgba(0, 0, 0, 0.45);
+	}
+	.handoff-modal[hidden], .handoff-wait[hidden] { display: none; }
+	.handoff-modal__box {
+		width: min(420px, 100%);
+		display: flex; flex-direction: column; gap: var(--style-spacing-3);
+		padding: var(--style-spacing-5);
+		background: var(--style-bg-surface); border-radius: var(--style-radius-md);
+	}
+	.handoff-modal__title { margin: 0; font-size: var(--style-text-xl); font-weight: 700; color: var(--style-text-primary); }
+	.handoff-modal__text { margin: 0; font-size: var(--style-text-sm); color: var(--style-text-secondary); }
+	.handoff-modal__actions { display: flex; justify-content: flex-end; gap: var(--style-spacing-3); }
 
 	/* Status bar: stream, USB state and version, right-aligned */
 	.statusbar {
@@ -317,12 +339,15 @@
 
 	<div class="viewport">
 		<div class="video-stage" id="stage">
-			<img id="video" src="/api/video/stream" alt="KVM video stream">
+			<img id="video" alt="KVM video stream">
 			<span class="video-stage__hint">keyboard + mouse act on this area</span>
 			<p id="input-error" role="alert" class="error" style="display:none"></p>
 			<div class="no-signal" id="no-signal" role="alert" style="display:none">
 				<h2 class="no-signal__title">No video signal</h2>
 				<p class="no-signal__text">The capture device is not detected. Keyboard and mouse still work if the target is awake. Check the cable and capture dongle, then refresh.</p>
+			</div>
+			<div class="handoff-wait" id="handoff-wait" hidden>
+				Another session wants the stream — <b id="handoff-count">30</b>s
 			</div>
 		</div>
 		<div class="kbd-dock">
@@ -342,6 +367,17 @@
 		<span>USB <b id="kpi-udc">—</b></span>
 		<span>KVMoSTB <b id="kpi-version">—</b></span>
 	</footer>
+</div>
+
+<div class="handoff-modal" id="handoff-modal" hidden role="dialog" aria-modal="true" aria-labelledby="handoff-title">
+	<div class="handoff-modal__box">
+		<h2 class="handoff-modal__title" id="handoff-title">Take over the stream?</h2>
+		<p class="handoff-modal__text">Another session wants the stream. Allow it and you will be logged out here.</p>
+		<div class="handoff-modal__actions">
+			<button class="btn btn--ghost" id="handoff-deny" type="button">Deny</button>
+			<button class="btn btn--primary" id="handoff-allow" type="button">Allow</button>
+		</div>
+	</div>
 </div>
 
 <script src="/app.js"></script>

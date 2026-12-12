@@ -63,6 +63,36 @@ async function pollStatus() {
 
 		$("iso-current").textContent = s.iso_file || "(none)";
 		setISOButton();
+
+		// Handshake: attach when free, wait behind a holder, or answer when asked.
+		const owner = s.stream_cid || "";
+		const handoff = s.stream_handoff;
+		if (!attached && !waiting) {
+			if (owner) {
+				showHandoffWait();
+			} else if (!handoff || handoff.action !== "pending") {
+				attachStream();
+			}
+		}
+		if (waiting && handoff) {
+			$("handoff-count").textContent = handoff.seconds_left || 0;
+			if (handoff.action === "allow" || handoff.action === "expired") {
+				waiting = false;
+				$("handoff-wait").hidden = true;
+				attachStream();
+			} else if (handoff.action === "deny") {
+				waiting = false;
+				$("handoff-wait").hidden = true;
+				logout();
+			}
+		}
+		if (handoff && handoff.from === myCID) {
+			if (handoff.action === "pending" && $("handoff-modal").hidden) showHandoffModal();
+			if (handoff.action === "expired") {
+				heldAway = true;
+				logout();
+			}
+		}
 	} catch (e) {
 		/* status poll error: api() handles 401 redirect; ignore otherwise */
 	}
@@ -139,9 +169,12 @@ const videoImg = $("video");
 const stage = $("stage");
 
 // The cache-busting stamp makes img.src abort the old multipart connection; the
-// server's single-client takeover then hands over to the new one.
+// server's single-client takeover then hands over to the new one. The cid lets
+// the status API name who holds the stream.
+const myCID = Math.random().toString(36).slice(2, 10);
+
 function streamURL() {
-	return "/api/video/stream?_=" + Date.now();
+	return "/api/video/stream?_=" + Date.now() + "&cid=" + myCID;
 }
 
 // Reload the stream after Apply so the new mode shows without a page refresh.
@@ -149,11 +182,59 @@ function reloadStream() {
 	videoImg.src = streamURL();
 }
 
-videoImg.src = streamURL();
+/* Stream takeover handshake: a visitor asks the holder, the holder answers
+   within 30 s, and an unanswered question lets the visitor take over. */
+let attached = false;
+let waiting = false;
+let heldAway = false; // our stream was given away; stop re-attaching
+
+function attachStream() {
+	attached = true;
+	heldAway = false;
+	videoImg.src = streamURL();
+}
+
+function logout() {
+	fetch("/api/logout", { method: "POST" }).catch(() => {});
+	location.href = "/login";
+}
+
+function showHandoffModal() {
+	$("handoff-modal").hidden = false;
+}
+
+function showHandoffWait() {
+	waiting = true;
+	$("handoff-wait").hidden = false;
+	api("/api/handoff/request", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ cid: myCID }),
+	}).catch(() => {});
+}
+
+$("handoff-allow").addEventListener("click", () => {
+	$("handoff-modal").hidden = true;
+	api("/api/handoff/answer", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ cid: myCID, allow: true }),
+	}).finally(logout);
+});
+
+$("handoff-deny").addEventListener("click", () => {
+	$("handoff-modal").hidden = true;
+	api("/api/handoff/answer", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ cid: myCID, allow: false }),
+	}).catch(() => {});
+});
 
 // Re-attach on stream error, at most one retry per 1500 ms.
 let lastStreamReattach = 0;
 videoImg.onerror = () => {
+	if (waiting || heldAway) return;
 	const now = Date.now();
 	if (now - lastStreamReattach < 1500) return;
 	lastStreamReattach = now;
