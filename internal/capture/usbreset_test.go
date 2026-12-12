@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// Mirrors the HG680-FJ layout: video1/device -> .../usb1/1-1/1-1:1.0, with
-// "authorized" on the USB device 1-1, not on the interface.
+// Mirrors the HG680-FJ layout: video1/device -> .../usb1/1-1/1-1:1.0. Both the
+// interface and the device have "authorized"; only the device has "devnum",
+// and deauthorizing the interface unbinds uvcvideo for good.
 func TestUSBDeviceDir(t *testing.T) {
 	sys := t.TempDir()
 	usbDev := filepath.Join(sys, "devices/platform/soc/xhci/usb1/1-1")
@@ -18,8 +19,10 @@ func TestUSBDeviceDir(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(usbDev, "authorized"), []byte("1\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for _, f := range []string{filepath.Join(usbDev, "authorized"), filepath.Join(usbDev, "devnum"), filepath.Join(iface, "authorized")} {
+		if err := os.WriteFile(f, []byte("1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.Symlink(iface, filepath.Join(v4l, "device")); err != nil {
 		t.Fatal(err)
@@ -32,8 +35,8 @@ func TestUSBDeviceDir(t *testing.T) {
 	if _, err := usbDeviceDir(sys, "/dev/video7"); err == nil {
 		t.Fatal("missing node should fail")
 	}
-	os.Remove(filepath.Join(usbDev, "authorized"))
+	os.Remove(filepath.Join(usbDev, "devnum"))
 	if _, err := usbDeviceDir(sys, "/dev/video1"); err == nil {
-		t.Fatal("no authorized attribute should fail")
+		t.Fatal("no USB device (devnum) above the interface should fail")
 	}
 }

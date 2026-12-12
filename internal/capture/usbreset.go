@@ -9,8 +9,9 @@ import (
 	"kvmostb/internal/logging"
 )
 
-// usbDeviceDir finds the sysfs USB device behind a video node: the nearest
-// ancestor of class/video4linux/videoN/device that has an "authorized" file.
+// usbDeviceDir finds the sysfs USB device behind a video node. Interfaces
+// also have "authorized", and deauthorizing one unbinds uvcvideo without
+// re-probing, so match on "devnum", which only devices have.
 func usbDeviceDir(sysRoot, videoNode string) (string, error) {
 	link := filepath.Join(sysRoot, "class/video4linux", filepath.Base(videoNode), "device")
 	dir, err := filepath.EvalSymlinks(link)
@@ -18,7 +19,7 @@ func usbDeviceDir(sysRoot, videoNode string) (string, error) {
 		return "", err
 	}
 	for d := dir; d != sysRoot && d != filepath.Dir(d); d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, "authorized")); err == nil {
+		if _, err := os.Stat(filepath.Join(d, "devnum")); err == nil {
 			return d, nil
 		}
 	}
