@@ -4,7 +4,7 @@
 #   ./packaging/build-deb.sh                  # version 1.0.0
 #   VERSION=1.2.3 ./packaging/build-deb.sh
 #
-# Offline install: v4l2-ctl and modprobe ship inside the package
+# Offline install: v4l2-ctl, modprobe and etherwake ship inside the package
 # (packaging/deps/{bin,lib}, filled by packaging/fetch-deps.sh from Debian trixie)
 # under /usr/lib/kvmostb. Each tool runs through a wrapper that sets
 # LD_LIBRARY_PATH to the private lib dir, so nothing touches the system
@@ -40,7 +40,7 @@ install -m 0644 packaging/kvmostb.env.example "$ROOT/etc/kvmostb/"
 install -m 0755 packaging/postinst "$ROOT/DEBIAN/postinst"
 
 echo "==> bundling offline tools"
-for need in v4l2-ctl modprobe; do
+for need in v4l2-ctl modprobe etherwake; do
 	[ -x "packaging/deps/bin/$need" ] || { echo "missing packaging/deps/bin/$need (see packaging/fetch-deps.sh)" >&2; exit 1; }
 done
 LIBEXEC="$ROOT/usr/lib/kvmostb"

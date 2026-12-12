@@ -4,7 +4,7 @@ After=network.target kvmostb-gadget.service
 Wants=kvmostb-gadget.service
 
 [Service]
-# Bundled v4l2-ctl/modprobe first (offline install, see build-deb.sh).
+# Bundled v4l2-ctl, modprobe and etherwake come first (see build-deb.sh).
 Environment=PATH=/usr/lib/kvmostb/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Type=simple
 EnvironmentFile=/etc/kvmostb/kvmostb.env

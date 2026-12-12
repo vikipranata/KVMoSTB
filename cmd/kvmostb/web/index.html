@@ -148,7 +148,7 @@
 	.sc-btn:hover { background: var(--style-bg-surface-muted); border-color: var(--style-border-strong); }
 	.sc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 	.sc-btn svg { width: 20px; height: 20px; color: var(--style-text-secondary); }
-	.sc-btn--wol svg { color: var(--style-status-success); }
+	.sc-btn--power svg { color: var(--style-status-success); }
 
 	/* Paste */
 	#clip-text {
@@ -253,9 +253,9 @@
 			<section class="section">
 				<h2 class="section__label">Shortcuts</h2>
 				<div class="sc-grid">
-					<button class="sc-btn sc-btn--wol" id="btn-wol" type="button" disabled title="Wake-on-LAN (set ETHERWAKE_MACADDR to enable)">
+					<button class="sc-btn sc-btn--power" id="btn-power" type="button" disabled title="Power on unavailable">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></svg>
-						WoL
+						Power On
 					</button>
 					<button class="sc-btn" id="btn-cad" type="button" title="Send Ctrl+Alt+Del">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>

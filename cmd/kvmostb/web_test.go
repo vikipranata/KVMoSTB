@@ -255,7 +255,7 @@ func TestWebConsole_ServeStub(t *testing.T) {
 	mux.HandleFunc("/api/hid/reset", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true})
 	})
-	mux.HandleFunc("/api/power/wol", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/power/on", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/ws/hid", func(w http.ResponseWriter, r *http.Request) {

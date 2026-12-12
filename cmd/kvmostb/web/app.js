@@ -54,7 +54,11 @@ async function pollStatus() {
 		$("kpi-udc").textContent = s.udc_state || "unknown";
 		$("kpi-version").textContent = s.version ? `v${s.version}` : "—";
 		for (const id of ["sel-res", "sel-fps", "btn-apply", "btn-screenshot"]) $(id).disabled = !videoUp;
-		$("btn-wol").disabled = !s.wol_available;
+		const pw = $("btn-power");
+		pw.disabled = !s.power_on_source;
+		pw.title = s.power_on_source
+			? `Power on via ${s.power_on_source} (${s.power_on_mac})`
+			: `Power on unavailable: ${s.power_on_error}`;
 
 		$("iso-current").textContent = s.iso_file || "(none)";
 		setISOButton();
@@ -426,12 +430,12 @@ $("btn-cad").addEventListener("click", () => sendCombo([17, 18, 46])); // Ctrl+A
 $("btn-cae").addEventListener("click", () => sendCombo([17, 18, 35])); // Ctrl+Alt+End
 $("btn-alttab").addEventListener("click", () => sendCombo([18, 9]));   // Alt+Tab
 
-$("btn-wol").addEventListener("click", async () => {
+$("btn-power").addEventListener("click", async () => {
 	try {
-		await api("/api/power/wol", { method: "POST" });
+		await api("/api/power/on", { method: "POST" });
 		showError($("input-error"), null);
 	} catch (e) {
-		showError($("input-error"), `WoL: ${e.message}`);
+		showError($("input-error"), `Power On: ${e.message}`);
 	}
 });
 
