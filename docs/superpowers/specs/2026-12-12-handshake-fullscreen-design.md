@@ -1,6 +1,6 @@
 # Takeover handshake + stripped fullscreen — design
 
-Date: 2026-12-12 · Branch: `feat/ui-revamp` · Version target: 1.1.0 (unchanged until merge)
+Date: 2026-12-12 · Branch: `feat/ui-revamp` · Version target: 1.1.1
 
 ## Intent
 
@@ -10,6 +10,37 @@ Two reworks after the v1.1.0 console review (rollback of `efbd826`):
    `#kbd-handle` buttons. No status bar, no sidebar panel frame.
 2. Stream takeover becomes a handshake: a new session asks the active one before
    stealing the single-client stream, with a 30-second answer window.
+
+## Revision 2 (Viki, 2026-12-12): the handshake keys on live sessions, not stream ownership
+
+Rev 1 keyed the handshake on `stream_cid` (who holds the video). Hardware review
+showed the inconsistency: an old session that is logged in but not streaming
+(video down, frozen, no-signal) leaves `stream_cid` empty, so a new session took
+the stream at once and the old session never saw a popup. Viki's rule:
+
+> the popup and the wait trigger on "the old session is still **logged in**",
+> and a new session may not stream before approval, except after 30 s of silence.
+
+Chosen liveness model (option a, Viki): **the tab is alive**, not "the cookie
+valid for 12 h".
+
+- Every console tab reports its `cid` on each `/api/status` poll (already a 2 s
+  heartbeat). The server keeps a presence registry `cid -> lastSeen`, TTL 20 s,
+  swept lazily on read. No new route for the heartbeat itself.
+- `POST /api/session/bye` (sendBeacon on `pagehide`) drops the cid immediately;
+  best-effort, the TTL covers crashes and throttled hidden tabs.
+- `/api/status` exposes `stream_sessions`: live cids, newest first.
+- "Another session exists" = a live cid other than mine. `handoff.from` becomes
+  the newest other cid, so the popup lands on the other live tab even when it is
+  not streaming. The decision matrix above is unchanged.
+- Client re-attach rule: on stream error, re-attach only when nobody else holds
+  the stream (`stream_cid` empty or mine). When another live session holds it,
+  the tab joins the waiting flow instead of stealing back — this also kills the
+  hidden-tab ping-pong (background tabs poll at ~1/min and go stale, so the
+  returning tab must ask, not steal).
+
+`stream_cid` stays in `/api/status` (stream ownership display); the handshake no
+longer reads it as the trigger.
 
 ## Takeover handshake — decision matrix (Viki, 2026-12-12)
 
@@ -53,7 +84,7 @@ Two reworks after the v1.1.0 console review (rollback of `efbd826`):
 - No new Go dependencies; web assets stay embedded, no framework/CDN.
 - `shared-css.css` tokens only for new markup; console CSS lives in `index.html`.
 - Backend route additions only (`/api/handoff/*`); existing routes untouched.
-- Every user-visible change gets a CHANGELOG entry under 1.1.0.
+- Every user-visible change gets a CHANGELOG entry under 1.1.1.
 
 ## Left to the builder
 

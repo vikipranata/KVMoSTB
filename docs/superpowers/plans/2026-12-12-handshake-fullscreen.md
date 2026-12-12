@@ -108,3 +108,50 @@
 - [ ] **Step 3: Update README/docs references** to the new screenshots so `main` aligns after merge.
 - [ ] **Step 4: Build + deploy** to homeUtils (`dpkg -i`, restart, `is-active`), verify allow/deny live and timeout via unit test.
 - [ ] **Step 5: Commit** — `docs: refresh screenshots and changelog for 1.1.1`.
+
+### Task 6: Live-session presence registry (rev 2, server)
+
+Design ref: `docs/superpowers/specs/2026-12-12-handshake-fullscreen-design.md`
+Revision 2. The handshake keys on live tabs, not on who holds the stream.
+
+**Files:**
+- Modify: `cmd/kvmostb/handoff.go` (presence registry), `cmd/kvmostb/api.go`
+  (status reads `cid`, exposes `stream_sessions`, `/api/session/bye` route)
+- Modify: `cmd/kvmostb/handoff_test.go`
+
+**Interfaces:**
+- Produces: `presence.touch(cid, now)`, `presence.live(now) []string` (newest
+  first, TTL 20 s, lazy sweep), `presence.bye(cid)`; status field
+  `stream_sessions`; handoff `from` = newest live cid other than the requester.
+
+- [ ] **Step 1: RED** — tests: touch registers and orders newest-first; TTL
+  expiry drops stale cids; bye removes; status exposes `stream_sessions`;
+  handoff request picks the newest other cid.
+- [ ] **Step 2: Implement** presence in `handoff.go`; wire in `api.go`.
+- [ ] **Step 3: Commit** — `feat: track live console sessions for the handshake`.
+
+### Task 7: Client waits on live sessions (rev 2, console)
+
+**Files:**
+- Modify: `cmd/kvmostb/web/app.js`
+
+**Interfaces:**
+- Produces: poll status carries `cid`; wait/attach trigger on other live cids;
+  re-attach gate when another live session holds the stream; `pagehide` bye.
+
+- [ ] **Step 1:** `pollStatus` sends `?cid=`; `others` = live cids minus mine;
+  wait when `others.length`, attach only when empty and not pending.
+- [ ] **Step 2:** on stream error, re-attach only when the holder is empty or
+  mine; otherwise join the waiting flow (fixes hidden-tab ping-pong).
+- [ ] **Step 3:** `pagehide` → `sendBeacon("/api/session/bye")`.
+- [ ] **Step 4: Commit** — `feat: key the console handshake on live sessions`.
+
+### Task 8: Re-deploy, live-verify, changelog fix (rev 2)
+
+**Files:**
+- Modify: `CHANGELOG.md` (1.1.1 Added entry: live-session trigger, bye route)
+
+- [ ] **Step 1:** rebuild `VERSION=1.1.1` deb, deploy to homeUtils, `is-active`.
+- [ ] **Step 2:** live matrix: B opens while A streams → modal on A + wait on B;
+  deny → B logs out; open again, no answer → 30 s → B takes over, A logs out.
+- [ ] **Step 3: Commit** — `docs: changelog for the live-session handshake`.
