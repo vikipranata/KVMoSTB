@@ -1,9 +1,15 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -152,5 +158,95 @@ func TestDualListenerRedirectsPlainHTTP(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || string(body) != "secure" {
 		t.Fatalf("https: %d %q", resp.StatusCode, body)
+	}
+}
+
+func writeExpiredPair(t *testing.T, certPath, keyPath string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: tlsHostname},
+		DNSNames:     []string{tlsHostname},
+		NotBefore:    time.Now().Add(-48 * time.Hour),
+		NotAfter:     time.Now().Add(-24 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTLSExpiredCertRenewed(t *testing.T) {
+	dir := t.TempDir()
+	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	writeExpiredPair(t, certPath, keyPath)
+	env := envMap(map[string]string{"TLS_ENABLED": "true"})
+	cfg, _, err := tlsConfig(env, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := leaf(t, cfg)
+	if !c.NotAfter.After(time.Now()) {
+		t.Fatalf("cert still expired: NotAfter=%s", c.NotAfter)
+	}
+}
+
+func TestTLSKeyPermsReasserted(t *testing.T) {
+	dir := t.TempDir()
+	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	if err := writeSelfSigned(certPath, keyPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(keyPath, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := envMap(map[string]string{"TLS_ENABLED": "true"})
+	if _, _, err := tlsConfig(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		mode os.FileMode
+	}{{keyPath, 0o600}, {dir, 0o700}} {
+		fi, err := os.Stat(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != tc.mode {
+			t.Errorf("%s mode = %o, want %o", tc.path, fi.Mode().Perm(), tc.mode)
+		}
+	}
+}
+
+func TestServerTimeouts(t *testing.T) {
+	s := buildServer(http.NotFoundHandler())
+	if s.ReadHeaderTimeout != 10*time.Second {
+		t.Errorf("ReadHeaderTimeout = %s", s.ReadHeaderTimeout)
+	}
+	if s.ReadTimeout != 30*time.Second {
+		t.Errorf("ReadTimeout = %s", s.ReadTimeout)
+	}
+	if s.WriteTimeout != 0 {
+		t.Errorf("WriteTimeout = %s (stream responses are long-lived)", s.WriteTimeout)
+	}
+	if s.IdleTimeout != 120*time.Second {
+		t.Errorf("IdleTimeout = %s", s.IdleTimeout)
 	}
 }

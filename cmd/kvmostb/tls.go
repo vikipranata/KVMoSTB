@@ -49,10 +49,13 @@ func tlsConfig(getenv func(string) string, stateDir string) (*tls.Config, string
 	default:
 		certPath, keyPath = filepath.Join(stateDir, "cert.pem"), filepath.Join(stateDir, "key.pem")
 		source = "self-signed " + certPath
-		if _, err := os.Stat(certPath); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(certPath); errors.Is(err, os.ErrNotExist) || certExpired(certPath) {
 			if err := writeSelfSigned(certPath, keyPath); err != nil {
 				return nil, "", fmt.Errorf("create self-signed certificate in %s: %w", stateDir, err)
 			}
+		}
+		if err := enforceTLSPerms(filepath.Dir(certPath), keyPath); err != nil {
+			return nil, "", err
 		}
 	}
 
@@ -61,6 +64,34 @@ func tlsConfig(getenv func(string) string, stateDir string) (*tls.Config, string
 		return nil, "", fmt.Errorf("load %s and %s: %w", certPath, keyPath, err)
 	}
 	return &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, source, nil
+}
+
+// certExpired reports whether the PEM certificate at path parses and is
+// past its NotAfter. Missing or corrupt files are left to the load error
+// path so an operator-edited pair is never silently overwritten.
+func certExpired(path string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return false
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return false
+	}
+	return cert.NotAfter.Before(time.Now())
+}
+
+// enforceTLSPerms reasserts the private-key and directory modes on every
+// start; WriteFile only applies its mode at creation.
+func enforceTLSPerms(dir, keyPath string) error {
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(keyPath, 0o600)
 }
 
 func writeSelfSigned(certPath, keyPath string) error {

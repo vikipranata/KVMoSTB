@@ -153,10 +153,7 @@ func runDaemon() {
 	if err != nil {
 		fatal("TLS: %v", err)
 	}
-	server := &http.Server{
-		Addr:    *flagListen,
-		Handler: runtime.buildRouter(),
-	}
+	server := buildServer(runtime.buildRouter())
 	secureCookies = tlsCfg != nil
 	if secureCookies {
 		server.Handler = redirectPlain(server.Handler)
