@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -191,7 +192,7 @@ func serveLoginPage(w http.ResponseWriter, _ *http.Request) {
 // connections (WebSocket) can re-check it after the upgrade.
 func sessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if publicPath(req.URL.Path) {
+		if publicPath(path.Clean(req.URL.Path)) {
 			next.ServeHTTP(w, req)
 			return
 		}

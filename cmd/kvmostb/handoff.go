@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"sort"
@@ -125,6 +126,10 @@ func (p *presence) live(now time.Time) []string {
 
 // handleSessionBye drops the calling tab from presence on page hide.
 func (r *Runtime) handleSessionBye(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("POST required"))
+		return
+	}
 	var body struct {
 		CID string `json:"cid"`
 	}
@@ -136,6 +141,10 @@ func (r *Runtime) handleSessionBye(w http.ResponseWriter, req *http.Request) {
 // handleHandoffRequest is called by a waiting tab: the newest live session
 // other than the requester becomes the one being asked.
 func (r *Runtime) handleHandoffRequest(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("POST required"))
+		return
+	}
 	var body struct {
 		CID string `json:"cid"`
 	}
@@ -154,6 +163,10 @@ func (r *Runtime) handleHandoffRequest(w http.ResponseWriter, req *http.Request)
 
 // handleHandoffAnswer carries the holding tab's decision back to the server.
 func (r *Runtime) handleHandoffAnswer(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("POST required"))
+		return
+	}
 	var body struct {
 		CID   string `json:"cid"`
 		Allow bool   `json:"allow"`

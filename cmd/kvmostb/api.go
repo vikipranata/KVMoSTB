@@ -67,6 +67,7 @@ func (r *Runtime) buildRouter() http.Handler {
 
 	/* Session auth (login form + session endpoints) */
 	mux.HandleFunc("/login", serveLoginPage)
+	mux.HandleFunc("/login.html", serveLoginPage)
 	mux.HandleFunc("/api/login", handleLogin)
 	mux.HandleFunc("/api/logout", handleLogout)
 
@@ -284,6 +285,10 @@ func (r *Runtime) handleVideoReset(w http.ResponseWriter, req *http.Request) {
 /* HID control */
 
 func (r *Runtime) handleHIDReset(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("POST required"))
+		return
+	}
 	if r.HID == nil {
 		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("HID gadget not available"))
 		return
