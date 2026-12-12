@@ -5,6 +5,8 @@ After=local-fs.target
 Before=sysinit.target
 
 [Service]
+# Bundled v4l2-ctl/modprobe first (offline install, see build-deb.sh).
+Environment=PATH=/usr/lib/kvmostb/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Type=oneshot
 RemainAfterExit=yes
 # The first attempt can fail with EBUSY while stale configfs state still holds

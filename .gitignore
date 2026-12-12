@@ -39,3 +39,7 @@ dist/
 *.bin
 *.img
 *.img.gz
+
+# Offline tool bundle, fetched at build time
+packaging/deps/
+.superpowers/

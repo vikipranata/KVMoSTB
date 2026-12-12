@@ -4,6 +4,13 @@
 #   ./packaging/build-deb.sh                  # version 1.0.0
 #   VERSION=1.2.3 ./packaging/build-deb.sh
 #
+# Offline install: v4l2-ctl and modprobe ship inside the package
+# (packaging/deps/{bin,lib}, copied from an arm64 Armbian/Debian trixie host)
+# under /usr/lib/kvmostb. Each tool runs through a wrapper that sets
+# LD_LIBRARY_PATH to the private lib dir, so nothing touches the system
+# linker config. libc/libm are not bundled: every Debian system has them.
+# The service units prepend /usr/lib/kvmostb/bin to PATH.
+#
 # go4vl uses cgo, so cross-compiling from amd64 needs gcc-aarch64-linux-gnu,
 # libc6-dev-arm64-cross and linux-libc-dev-arm64-cross. Set CC to use another compiler.
 set -euo pipefail
@@ -32,6 +39,21 @@ install -m 0644 packaging/kvmostb-gadget.service packaging/kvmostb.service "$ROO
 install -m 0644 packaging/kvmostb.env.example "$ROOT/etc/kvmostb/"
 install -m 0755 packaging/postinst "$ROOT/DEBIAN/postinst"
 
+echo "==> bundling offline tools"
+for need in v4l2-ctl modprobe; do
+	[ -x "packaging/deps/bin/$need" ] || { echo "missing packaging/deps/bin/$need (see packaging/fetch-deps.sh)" >&2; exit 1; }
+done
+LIBEXEC="$ROOT/usr/lib/kvmostb"
+mkdir -p "$LIBEXEC/bin" "$LIBEXEC/libexec" "$LIBEXEC/lib"
+install -m 0644 packaging/deps/lib/* "$LIBEXEC/lib/"
+for tool in packaging/deps/bin/*; do
+	name=$(basename "$tool")
+	install -m 0755 "$tool" "$LIBEXEC/libexec/$name"
+	printf '#!/bin/sh\nLD_LIBRARY_PATH=/usr/lib/kvmostb/lib exec /usr/lib/kvmostb/libexec/%s "$@"\n' \
+		"$name" > "$LIBEXEC/bin/$name"
+	chmod 0755 "$LIBEXEC/bin/$name"
+done
+
 cat > "$ROOT/DEBIAN/control" <<CONTROL
 Package: kvmostb
 Version: $VERSION
@@ -39,7 +61,6 @@ Architecture: $ARCH
 Maintainer: $MAINTAINER
 Section: misc
 Priority: optional
-Depends: kmod, v4l-utils
 Homepage: https://github.com/vikipranata/KVMoSTB
 Description: KVM-over-IP console for the HG680-FJ set-top box
  Streams the target PC's HDMI output from a USB capture dongle, sends keyboard

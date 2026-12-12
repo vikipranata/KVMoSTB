@@ -66,6 +66,9 @@ func (r *Runtime) buildRouter() http.Handler {
 	mux.HandleFunc("/api/video/resolutions", r.handleResolutions)
 	mux.HandleFunc("/api/video/resolution", r.handleSetResolution)
 
+	/* Power (Wake-on-LAN) */
+	mux.HandleFunc("/api/power/wol", handleWoL)
+
 	/* Web console (embedded) */
 	mux.Handle("/", webHandler())
 
@@ -108,6 +111,7 @@ type statusResponse struct {
 	Height         int    `json:"height"`
 	FPS            int    `json:"fps"`
 	BitrateBps     int64  `json:"bitrate_bps"`
+	WoLAvailable   bool   `json:"wol_available"`
 }
 
 func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
@@ -115,6 +119,7 @@ func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
 		AudioAvailable: false,
 		AudioNote:      "audio unavailable: MS2109 exposes no PCM",
 		HIDAvailable:   r.HID != nil,
+		WoLAvailable:   wolMAC != nil,
 	}
 	if r.Capture != nil {
 		width, height, fps := r.Capture.GetCaptureDims()

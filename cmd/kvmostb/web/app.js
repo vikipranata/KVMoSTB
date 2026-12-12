@@ -53,6 +53,7 @@ async function pollStatus() {
 		$("kpi-bitrate").textContent = videoUp ? fmtBitrate(s.bitrate_bps) : "—";
 		$("kpi-udc").textContent = s.udc_state || "unknown";
 		for (const id of ["sel-res", "sel-fps", "btn-apply", "btn-screenshot"]) $(id).disabled = !videoUp;
+		$("btn-wol").disabled = !s.wol_available;
 
 		$("iso-current").textContent = s.iso_file || "(none)";
 		setISOButton();
@@ -282,7 +283,7 @@ const KBD_ROWS = [
 	 ["J",74],["K",75],["L",76],[";",186],["'",222],["Enter",13,2.2],["",0,3.3]],
 	[["Shift",16,2.5],["Z",90],["X",88],["C",67],["V",86],["B",66],["N",78],
 	 ["M",77],[",",188],[".",190],["/",191],["Shift",16,2.5,1],["",0,1.1],["\u2191",38,1.1],["",0,1.1]],
-	[["Ctrl",17,1.25],["\u229E",91,1.25],["Alt",18,1.25],["Space",32,7.5],
+	[["Ctrl",17,1.25],["❖",91,1.25],["Alt",18,1.25],["Space",32,7.5],
 	 ["Alt",18,1.25,1],["Fn",0,1.25],["Ctrl",17,1.25,1],
 	 ["\u2190",37,1.1],["\u2193",40,1.1],["\u2192",39,1.1]]
 ];
@@ -293,10 +294,10 @@ const KBD_ROWS = [
    virtual Caps press and host CapsLock press each toggle both sides. */
 let shiftHeld = false;
 let capsOn = false;
-// Ctrl and Alt are sticky: a tap holds the key on the guest, a second tap or the
-// next normal key releases it, so Ctrl+Alt+Del works as three taps.
+// Ctrl, Alt and Super (❖) are sticky: a tap holds the key on the guest, a second
+// tap or the next normal key releases it, so Ctrl+Alt+Del works as three taps.
 const stickyMods = {};
-const STICKY_CODES = new Set([17, 18]);
+const STICKY_CODES = new Set([17, 18, 91]);
 function releaseStickyMods() {
 	for (const code in stickyMods) {
 		const m = stickyMods[code];
@@ -385,8 +386,7 @@ function buildVirtualKeyboard() {
 
 buildVirtualKeyboard();
 
-// KEYBOARD dropdown: the panel only renders while the dropdown is open
-// (panel CSS: .kbd display:none, .keyboard-card.is-open .kbd display:flex).
+// KEYBOARD overlay: the top-bar icon toggles the card (.keyboard-card.is-open).
 const kbdToggle = $("kbd-toggle");
 const keyboardCard = $("keyboard-card");
 if (kbdToggle && keyboardCard) {
@@ -396,15 +396,43 @@ if (kbdToggle && keyboardCard) {
 	});
 }
 
-// CLIPBOARD dropdown: same collapse pattern as the keyboard card.
-const clipToggle = $("clip-toggle");
-const clipboardCard = $("clipboard-card");
-if (clipToggle && clipboardCard) {
-	clipToggle.addEventListener("click", () => {
-		const open = clipboardCard.classList.toggle("is-open");
-		clipToggle.setAttribute("aria-expanded", String(open));
-	});
+// SIDEBAR: noVNC-style overlay; the open/closed state survives a reload.
+const sidebar = $("sidebar");
+const sidebarToggle = $("sidebar-toggle");
+function setSidebar(open) {
+	sidebar.classList.toggle("is-open", open);
+	sidebarToggle.setAttribute("aria-expanded", String(open));
+	localStorage.setItem("kvmostb-sidebar", open ? "open" : "closed");
 }
+setSidebar(localStorage.getItem("kvmostb-sidebar") === "open");
+sidebarToggle.addEventListener("click", () => setSidebar(!sidebar.classList.contains("is-open")));
+
+// Shortcut boxes: press the keys in order, release in reverse. Paced like
+// typeText so the 16-slot HID writer queue never overflows.
+async function sendCombo(codes) {
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+	releaseStickyMods();
+	for (const c of codes) {
+		sendHID({ event: EVT.KEY_PRESS, keycode: c, is_right_modifier_key: false });
+		await sleep(15);
+	}
+	for (const c of [...codes].reverse()) {
+		sendHID({ event: EVT.KEY_RELEASE, keycode: c, is_right_modifier_key: false });
+		await sleep(15);
+	}
+}
+$("btn-cad").addEventListener("click", () => sendCombo([17, 18, 46])); // Ctrl+Alt+Del
+$("btn-cae").addEventListener("click", () => sendCombo([17, 18, 35])); // Ctrl+Alt+End
+$("btn-alttab").addEventListener("click", () => sendCombo([18, 9]));   // Alt+Tab
+
+$("btn-wol").addEventListener("click", async () => {
+	try {
+		await api("/api/power/wol", { method: "POST" });
+		showError($("input-error"), null);
+	} catch (e) {
+		showError($("input-error"), `WoL: ${e.message}`);
+	}
+});
 
 // Stuck-key recovery when the tab loses focus
 window.addEventListener("blur", () => {

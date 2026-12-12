@@ -254,6 +254,9 @@ func TestWebConsole_ServeStub(t *testing.T) {
 	mux.HandleFunc("/api/hid/reset", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("/api/power/wol", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	mux.HandleFunc("/ws/hid", func(w http.ResponseWriter, r *http.Request) {
 		// Minimal RFC6455 handshake so the browser keeps the socket open;
 		// frames are drained and discarded (the real backend consumes them).
