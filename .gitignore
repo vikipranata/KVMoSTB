@@ -43,3 +43,6 @@ dist/
 # Offline tool bundle, fetched at build time
 packaging/deps/
 .superpowers/
+
+# graphify build artifacts (regenerate with graphify)
+graphify-out/
