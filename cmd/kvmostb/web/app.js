@@ -48,6 +48,7 @@ async function pollStatus() {
 	try {
 		const s = await api("/api/status");
 		const videoUp = s.capturing && s.width > 0;
+		$("no-signal").style.display = videoUp ? "none" : "";
 		$("kpi-res").textContent = videoUp ? `${s.width}x${s.height}` : "offline";
 		$("kpi-fps").textContent = videoUp ? `${s.fps} fps` : "offline";
 		$("kpi-bitrate").textContent = videoUp ? fmtBitrate(s.bitrate_bps) : "—";

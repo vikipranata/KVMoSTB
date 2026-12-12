@@ -18,6 +18,9 @@ Backward-compatible: every route and setting from 1.0.0 still works. Upgrade wit
   implemented. Route: `POST /api/power/on`.
 - Refresh also re-detects the capture dongle (`POST /api/video/reset`), so a frozen
   picture comes back without restarting `kvmostb` and `kvmostb-gadget`.
+- A "No video signal" panel covers the video stage while the capture stream is down,
+  with the recovery hint (check the cable and capture dongle, then refresh). It hides
+  again as soon as `/api/status` reports an active capture.
 - Optional HTTPS: `TLS_ENABLED=true` serves the console over TLS on the same port with a
   self-signed certificate for `kvmostb.local`, created once in `/var/lib/kvmostb/tls`.
   `TLS_CERT_PATH` and `TLS_KEY_PATH` together load your own pair. The session cookie
