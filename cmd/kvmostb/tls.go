@@ -32,9 +32,11 @@ var secureCookies bool
 // TLS_KEY_PATH set it loads that pair; otherwise it uses a self-signed pair in
 // stateDir, created on first use.
 func tlsConfig(getenv func(string) string, stateDir string) (*tls.Config, string, error) {
-	switch getenv("TLS_ENABLED") {
-	case "true", "1", "yes":
-	default:
+	enabled, ok := envBool(getenv("TLS_ENABLED"))
+	if !ok {
+		return nil, "", fmt.Errorf("TLS_ENABLED=%q: expected true/1/yes/false/0", getenv("TLS_ENABLED"))
+	}
+	if !enabled {
 		return nil, "", nil
 	}
 

@@ -64,6 +64,7 @@ func main() {
 	logging.SetFlags(log.Ldate | log.Ltime)
 	logging.SetLevel(lvl)
 	logging.Infof("KVMoSTB starting up (log level=%s)", lvl)
+	logging.Infof("Config: TLS_ENABLED=%q ISO_AUTO_MOUNT=%q", os.Getenv("TLS_ENABLED"), os.Getenv("ISO_AUTO_MOUNT"))
 
 	if *flagGadgetInit {
 		runGadgetInit()
@@ -126,7 +127,11 @@ func runDaemon() {
 	logging.Infof("HID gadget: udc=%s state=%s iso=%s", g.UDC(), g.UDCState(), orNone(g.ISOFile()))
 
 	/* ISO_AUTO_MOUNT=true mounts the newest ISO at boot; off by default. */
-	if env := os.Getenv("ISO_AUTO_MOUNT"); env == "true" || env == "1" {
+	autoMount, ok := envBool(os.Getenv("ISO_AUTO_MOUNT"))
+	if !ok {
+		logging.Warnf("ISO_AUTO_MOUNT=%q not a boolean; treating as off", os.Getenv("ISO_AUTO_MOUNT"))
+	}
+	if autoMount {
 		if entries := iso.List(); len(entries) > 0 {
 			if err := g.SetISOFile(entries[0].Path); err != nil {
 				logging.Errorf("ISO auto-mount failed for %s: %v", entries[0].Path, err)
