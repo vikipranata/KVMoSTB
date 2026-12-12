@@ -81,7 +81,7 @@ func TestHandoffRequestReplacesPending(t *testing.T) {
 	var s handoffState
 	start := time.Now()
 	s.request("first-owner", start)
-	s.request("second-owner", start.Add(20 * time.Second))
+	s.request("second-owner", start.Add(20*time.Second))
 	info := s.snapshot(start.Add(21 * time.Second))
 	if info.From != "second-owner" || info.Action != "pending" || info.SecondsLeft != 29 {
 		t.Fatalf("snapshot = %+v, want pending from second-owner with 29s left", info)
