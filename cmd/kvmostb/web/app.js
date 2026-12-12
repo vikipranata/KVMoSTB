@@ -246,7 +246,7 @@ videoImg.onerror = () => {
 /* Fullscreen stretches the stream to the viewport through the :fullscreen CSS rules. */
 $("btn-fullscreen").addEventListener("click", () => {
 	if (document.fullscreenElement) document.exitFullscreen();
-	else stage.requestFullscreen().catch(() => {});
+	else $("console").requestFullscreen().catch(() => {});
 });
 
 $("btn-screenshot").addEventListener("click", async () => {

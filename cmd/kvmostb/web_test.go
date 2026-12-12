@@ -331,7 +331,7 @@ func TestConsoleMarkup(t *testing.T) {
 		}
 		last = i
 	}
-	for _, id := range []string{`id="kbd-handle"`, `id="kpi-version"`, `id="kbd-toggle"`, `id="chip-hid"`, `id="no-signal"`, `id="handoff-modal"`, `id="handoff-allow"`, `id="handoff-deny"`, `id="handoff-wait"`} {
+	for _, id := range []string{`id="console"`, `id="kbd-handle"`, `id="kpi-version"`, `id="kbd-toggle"`, `id="chip-hid"`, `id="no-signal"`, `id="handoff-modal"`, `id="handoff-allow"`, `id="handoff-deny"`, `id="handoff-wait"`} {
 		if !strings.Contains(html, id) {
 			t.Errorf("index.html lacks %s", id)
 		}

@@ -65,9 +65,13 @@
 		overflow: hidden; cursor: crosshair;
 	}
 	.video-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
-	/* Fullscreen fills the viewport and does not preserve the aspect ratio. */
-	.video-stage:fullscreen { border-radius: 0; }
-	.video-stage:fullscreen img { object-fit: fill; width: 100vw; height: 100vh; }
+	/* Fullscreen fills the screen with the video; only the two floating
+	   handles remain — no frame, no status bar. */
+	.console:fullscreen { height: 100%; }
+	.console:fullscreen .statusbar { display: none; }
+	.console:fullscreen .viewport { padding: 0; }
+	.console:fullscreen .video-stage { border-radius: 0; }
+	.console:fullscreen .video-stage img { object-fit: fill; }
 	.video-stage__hint {
 		position: absolute; bottom: var(--style-spacing-3); right: var(--style-spacing-3);
 		font-size: var(--style-text-xs); color: rgba(255, 255, 255, 0.7); pointer-events: none;
@@ -275,7 +279,7 @@
 	</div>
 </header>
 
-<div class="console">
+<div class="console" id="console">
 	<aside class="sidebar" id="sidebar" aria-label="Controls">
 		<button class="sidebar__handle" id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Toggle control panel" title="Control panel">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
