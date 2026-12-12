@@ -336,6 +336,9 @@ func TestConsoleMarkup(t *testing.T) {
 			t.Errorf("index.html lacks %s", id)
 		}
 	}
+	if !strings.Contains(html, "justify-content: flex-end") {
+		t.Error("status bar should be right-aligned")
+	}
 	if strings.Index(html, `id="chip-hid"`) > strings.Index(html, `class="topbar__right"`) {
 		t.Error("chip-hid should sit next to the logo, before topbar__right")
 	}
