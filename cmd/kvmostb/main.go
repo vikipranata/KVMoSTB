@@ -144,14 +144,27 @@ func runDaemon() {
 		Gadget:  g,
 	}
 
-	server := &http.Server{
-		Addr:    *flagListen,
-		Handler: runtime.buildRouter(),
+	tlsCfg, tlsSource, err := tlsConfig(os.Getenv, tlsStateDir)
+	if err != nil {
+		fatal("TLS: %v", err)
 	}
+	server := &http.Server{
+		Addr:      *flagListen,
+		Handler:   runtime.buildRouter(),
+		TLSConfig: tlsCfg,
+	}
+	secureCookies = tlsCfg != nil
 
 	go func() {
-		logging.Infof("Web interface listening on http://%s", *flagListen)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		var err error
+		if tlsCfg != nil {
+			logging.Infof("Web interface listening on https://%s (%s)", *flagListen, tlsSource)
+			err = server.ListenAndServeTLS("", "")
+		} else {
+			logging.Infof("Web interface listening on http://%s", *flagListen)
+			err = server.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			fatal("http server error: %v", err)
 		}
 	}()

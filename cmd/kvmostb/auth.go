@@ -107,6 +107,7 @@ func setSessionCookie(w http.ResponseWriter, token string) {
 		Path:     "/",
 		MaxAge:   int(sessionTTL.Seconds()),
 		HttpOnly: true, // JS must never read the token
+		Secure:   secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -118,6 +119,7 @@ func clearSessionCookie(w http.ResponseWriter) {
 		Path:     "/",
 		MaxAge:   0,
 		HttpOnly: true,
+		Secure:   secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
