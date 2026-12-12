@@ -167,7 +167,7 @@ func TestOpenConcurrentWithAccessors(t *testing.T) {
 		}
 		f.Close()
 	}
-	g := &Gadget{kbdNode: kp, mouseNode: mp}
+	g := &Gadget{path: dir, kbdNode: kp, mouseNode: mp}
 	if err := g.Open(); err != nil {
 		t.Fatal(err)
 	}
