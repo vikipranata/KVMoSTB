@@ -68,6 +68,7 @@ async function pollStatus() {
 			? `Power on via ${s.power_on_source} (${s.power_on_mac})`
 			: `Power on unavailable: ${s.power_on_error}`;
 
+		isoFileState = s.iso_file || "";
 		$("iso-current").textContent = s.iso_file || "(none)";
 		setISOButton();
 
@@ -587,10 +588,10 @@ async function typeText(text) {
 		let spec = CHAR_CODES[low] || CHAR_CODES[ch];
 		if (!spec) { skipped++; continue; }
 		let code = spec[0], shift = spec[1];
-		if (ch === up && ch !== low) shift = 1; // explicit uppercase letter
-		shift = shift || (capsOn && !spec[1] && /[a-z0-9]/.test(ch) && up === ch);
-		// caps on inverts the case of letters/digits: shift to cancel it
-		if (capsOn && /^[a-z]$/.test(ch)) shift = !shift;
+		// Guest caps inverts letter case only: shift cancels it for lowercase
+		// and is dropped for uppercase; digits/symbols keep their own shift.
+		if (/^[a-z]$/.test(ch)) shift = capsOn ? 1 : 0;
+		else if (ch === up && ch !== low) shift = capsOn ? 0 : 1;
 		if (shift) {
 			sendHID({ event: EVT.KEY_PRESS, keycode: 16, is_right_modifier_key: false });
 			await sleep(15);
@@ -804,10 +805,12 @@ $("btn-iso-refresh").addEventListener("click", () => loadISOList());
 loadISOList();
 setInterval(loadISOList, 30000);
 
-/* One toggle button: the label follows the mount state from /api/status. */
+/* One toggle button: the label follows the mount state from /api/status.
+   The state lives in a JS variable; the DOM text is display-only, so a
+   placeholder can never fake a mount. */
+let isoFileState = ""; // set by pollStatus from s.iso_file
 function isoMounted() {
-	const cur = $("iso-current").textContent;
-	return cur !== "" && cur !== "(none)";
+	return isoFileState !== "";
 }
 
 function setISOButton() {
