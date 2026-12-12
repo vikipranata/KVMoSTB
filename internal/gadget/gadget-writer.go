@@ -68,32 +68,35 @@ func (w *HIDWriter) start() {
 // so callers never block on an unpolled endpoint.
 func (w *HIDWriter) WriteKeyboard(r [8]byte) error {
 	w.start()
-	select {
-	case w.kbdCh <- r:
-	default:
-		<-w.kbdCh // drop the oldest, fresh input wins
-		w.warnRatef("HID keyboard queue full; dropped oldest report")
-		select {
-		case w.kbdCh <- r:
-		default: // rival refilled the slot between pop and push; drop rather than park
-		}
-	}
+	enqueueDrop(w, w.kbdCh, r, "keyboard")
 	return nil
+}
+
+// enqueueDrop pushes r, dropping the oldest report when the queue is full.
+// Both steps are bounded: a consumer draining between the full check and the
+// pop must not wedge the caller (audit: pop race on a full queue). Go
+// forbids type parameters on methods, hence the free function.
+func enqueueDrop[T any](w *HIDWriter, ch chan T, r T, name string) {
+	select {
+	case ch <- r:
+		return
+	default:
+	}
+	select {
+	case <-ch: // drop the oldest, fresh input wins
+	default: // a consumer already drained the queue; fall through
+	}
+	w.warnRatef("HID %s queue full; dropped oldest report", name)
+	select {
+	case ch <- r:
+	default: // rival refilled the slot; drop rather than park
+	}
 }
 
 // WriteMouse implements hid.Writer (see WriteKeyboard).
 func (w *HIDWriter) WriteMouse(r [6]byte) error {
 	w.start()
-	select {
-	case w.mouseCh <- r:
-	default:
-		<-w.mouseCh
-		w.warnRatef("HID mouse queue full; dropped oldest report")
-		select {
-		case w.mouseCh <- r:
-		default: // rival refilled the slot between pop and push; drop rather than park
-		}
-	}
+	enqueueDrop(w, w.mouseCh, r, "mouse")
 	return nil
 }
 

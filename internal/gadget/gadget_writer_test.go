@@ -88,14 +88,15 @@ func TestWriterBlockedKeyboardDoesNotStarveMouse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer kf.Close()
+	// No kf.Close(): the writer goroutine outlives the test and nodeChanged
+	// stats the fd, so closing here races with it. The fd dies with the
+	// process.
 
 	mp := filepath.Join(t.TempDir(), "mouse")
 	mf, err := os.Create(mp)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer mf.Close()
 
 	g := &Gadget{keyboard: kf, mouse: mf}
 	w := NewHIDWriter(g)
@@ -232,7 +233,7 @@ func TestWriterDropPathNeverParksCallers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer kf.Close()
+	// No kf.Close(): see TestWriterBlockedKeyboardDoesNotStarveMouse.
 
 	g := &Gadget{keyboard: kf, mouse: os.NewFile(0, "/dev/null")}
 	w := NewHIDWriter(g)
