@@ -13,6 +13,7 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -313,5 +314,29 @@ func TestLoginPageShowsVersion(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, "v9.9.9") || strings.Contains(body, "{{VERSION}}") {
 		t.Fatalf("login page should show v9.9.9, got placeholder or nothing")
+	}
+}
+
+func TestConsoleMarkup(t *testing.T) {
+	data, err := fs.ReadFile(webFS, "web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+	last := -1
+	for _, label := range []string{">Shortcuts<", ">Stream Config<", ">Clipboard<", ">Virtual Media<"} {
+		i := strings.Index(html, label)
+		if i <= last {
+			t.Fatalf("section %s missing or out of order", label)
+		}
+		last = i
+	}
+	for _, id := range []string{`id="kbd-handle"`, `id="kpi-version"`, `id="kbd-toggle"`, `id="chip-hid"`} {
+		if !strings.Contains(html, id) {
+			t.Errorf("index.html lacks %s", id)
+		}
+	}
+	if strings.Index(html, `id="chip-hid"`) > strings.Index(html, `class="topbar__right"`) {
+		t.Error("chip-hid should sit next to the logo, before topbar__right")
 	}
 }

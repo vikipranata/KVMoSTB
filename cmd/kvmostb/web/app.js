@@ -52,6 +52,7 @@ async function pollStatus() {
 		$("kpi-fps").textContent = videoUp ? `${s.fps} fps` : "offline";
 		$("kpi-bitrate").textContent = videoUp ? fmtBitrate(s.bitrate_bps) : "—";
 		$("kpi-udc").textContent = s.udc_state || "unknown";
+		$("kpi-version").textContent = s.version ? `v${s.version}` : "—";
 		for (const id of ["sel-res", "sel-fps", "btn-apply", "btn-screenshot"]) $(id).disabled = !videoUp;
 		$("btn-wol").disabled = !s.wol_available;
 
@@ -386,13 +387,13 @@ function buildVirtualKeyboard() {
 
 buildVirtualKeyboard();
 
-// KEYBOARD overlay: the top-bar icon toggles the card (.keyboard-card.is-open).
-const kbdToggle = $("kbd-toggle");
+// KEYBOARD overlay: the top-bar icon and the centred handle both toggle it.
 const keyboardCard = $("keyboard-card");
-if (kbdToggle && keyboardCard) {
-	kbdToggle.addEventListener("click", () => {
+const kbdToggles = [$("kbd-toggle"), $("kbd-handle")];
+for (const btn of kbdToggles) {
+	btn.addEventListener("click", () => {
 		const open = keyboardCard.classList.toggle("is-open");
-		kbdToggle.setAttribute("aria-expanded", String(open));
+		for (const b of kbdToggles) b.setAttribute("aria-expanded", String(open));
 	});
 }
 
@@ -609,15 +610,28 @@ stage.addEventListener("wheel", (e) => {
 	sendHID({ event: EVT.MOUSE_SCROLL, mouse_scroll: tilt });
 }, { passive: false });
 
+// Refresh: release stuck keys and buttons, then re-enumerate the video dongle.
+// Each step runs even if the other fails.
 $("btn-reset").addEventListener("click", async () => {
+	const btn = $("btn-reset");
+	const errors = [];
+	btn.disabled = true;
 	try {
 		await api("/api/hid/reset", { method: "POST" });
 		mouse.buttons = 0x00;
 		sendMoveWithButtons();
-		showError($("input-error"), null);
 	} catch (e) {
-		showError($("input-error"), `Refresh: ${e.message}`);
+		errors.push(`input: ${e.message}`);
 	}
+	try {
+		await api("/api/video/reset", { method: "POST" });
+		reloadStream();
+	} catch (e) {
+		errors.push(`video: ${e.message}`);
+	}
+	btn.disabled = false;
+	showError($("input-error"), errors.length ? `Refresh: ${errors.join("; ")}` : null);
+	pollStatus();
 });
 
 async function loadISOList() {

@@ -40,7 +40,7 @@
 	.icon-btn[aria-expanded="true"] { background: var(--style-bg-brand-soft); color: var(--style-text-brand); }
 	.icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 	.icon-btn svg { width: 18px; height: 18px; }
-	.icon-btn:focus-visible, .btn:focus-visible, .sc-btn:focus-visible, .sidebar__handle:focus-visible,
+	.icon-btn:focus-visible, .btn:focus-visible, .sc-btn:focus-visible, .sidebar__handle:focus-visible, .kbd-handle:focus-visible,
 	select:focus-visible, textarea:focus-visible {
 		outline: none; box-shadow: 0 0 0 3px rgba(37, 157, 220, 0.32);
 	}
@@ -76,7 +76,7 @@
 
 	/* Status bar: stream + USB state, no buttons */
 	.statusbar {
-		display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--style-spacing-4);
+		display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 4px var(--style-spacing-4);
 		min-height: 30px; padding: 4px var(--style-spacing-4);
 		background: var(--style-bg-surface); border-top: 1px solid var(--style-border-default);
 		font-family: var(--style-font-mono); font-size: var(--style-text-xs);
@@ -152,7 +152,7 @@
 
 	/* Paste */
 	#clip-text {
-		width: 100%; box-sizing: border-box; min-height: 96px; resize: vertical;
+		width: 247px; height: 300px; box-sizing: border-box; resize: vertical;
 		padding: var(--style-spacing-2) var(--style-spacing-3);
 		font: 400 13px/1.4 var(--style-font-sans);
 		color: var(--style-text-primary); background: var(--style-bg-surface);
@@ -161,15 +161,30 @@
 	.clip-actions { display: flex; align-items: center; gap: var(--style-spacing-3); margin-top: var(--style-spacing-2); }
 	#clip-status { font-size: var(--style-text-xs); color: var(--style-text-secondary); }
 
-	/* Virtual keyboard: overlay docked to the bottom of the video, toggled from the top bar */
-	.keyboard-card {
-		position: absolute; z-index: 15; left: 50%; bottom: var(--style-spacing-3);
+	/* Virtual keyboard: overlay docked to the bottom of the video. The centred
+	   handle and the top-bar icon both toggle it. */
+	.kbd-dock {
+		position: absolute; z-index: 15; left: 50%; bottom: 0;
 		transform: translateX(-50%);
 		width: min(980px, calc(100% - 2 * var(--style-spacing-3)));
+		display: flex; flex-direction: column; align-items: center;
+	}
+	.kbd-handle {
+		width: 64px; height: 22px; padding: 0;
+		display: flex; align-items: center; justify-content: center;
+		background: var(--style-bg-surface); color: var(--style-text-secondary);
+		border: 1px solid var(--style-border-default); border-bottom: 0;
+		border-radius: var(--style-radius-md) var(--style-radius-md) 0 0;
+		cursor: pointer;
+	}
+	.kbd-handle svg { width: 14px; height: 14px; transition: transform 0.2s ease; }
+	.kbd-handle[aria-expanded="true"] svg { transform: rotate(180deg); }
+	.keyboard-card {
+		width: 100%;
 		box-sizing: border-box;
 		padding: var(--style-spacing-3);
 		background: var(--style-bg-surface);
-		border: 1px solid var(--style-border-default); border-radius: var(--style-radius-lg);
+		border: 1px solid var(--style-border-default); border-radius: var(--style-radius-lg) var(--style-radius-lg) 0 0;
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 		display: none;
 	}
@@ -199,7 +214,7 @@
 
 	@media (max-width: 700px) {
 		/* the full keyboard does not fit a phone */
-		#kbd-toggle, .keyboard-card { display: none !important; }
+		#kbd-toggle, .kbd-dock { display: none !important; }
 		.topbar__brand { display: none; }
 	}
 </style>
@@ -210,9 +225,9 @@
 	<div class="topbar__left">
 		<img class="topbar__icon" src="/kvmostb.webp" alt="" width="26" height="26">
 		<span class="topbar__brand">KVM<em>o</em>STB</span>
+		<span class="chip chip--info" id="chip-hid">offline</span>
 	</div>
 	<div class="topbar__right">
-		<span class="chip chip--info" id="chip-hid">offline</span>
 		<button class="icon-btn" id="kbd-toggle" type="button" aria-expanded="false" aria-controls="keyboard-card" aria-label="Virtual keyboard" title="Virtual keyboard">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M7 16h10"/></svg>
 		</button>
@@ -236,7 +251,7 @@
 		</button>
 		<div class="sidebar__body">
 			<section class="section">
-				<h2 class="section__label">Power &amp; Shortcuts</h2>
+				<h2 class="section__label">Shortcuts</h2>
 				<div class="sc-grid">
 					<button class="sc-btn sc-btn--wol" id="btn-wol" type="button" disabled title="Wake-on-LAN (set ETHERWAKE_MACADDR to enable)">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></svg>
@@ -258,19 +273,19 @@
 			</section>
 
 			<section class="section">
-				<h2 class="section__label">Stream</h2>
+				<h2 class="section__label">Stream Config</h2>
 				<div class="row">
 					<select id="sel-res" aria-label="Resolution"></select>
 					<select id="sel-fps" aria-label="Frame rate"></select>
 				</div>
 				<div class="row">
 					<button class="btn btn--primary" id="btn-apply" type="button">Apply</button>
-					<button class="btn btn--ghost" id="btn-reset" type="button" title="Release stuck keys and mouse buttons">Refresh</button>
+					<button class="btn btn--ghost" id="btn-reset" type="button" title="Release stuck keys and mouse buttons, reset the USB video dongle">Refresh</button>
 				</div>
 			</section>
 
 			<section class="section clipboard-card" id="clipboard-card">
-				<h2 class="section__label">Paste</h2>
+				<h2 class="section__label">Clipboard</h2>
 				<textarea id="clip-text" rows="3" placeholder="Text to type on the target"></textarea>
 				<div class="clip-actions">
 					<button class="btn btn--primary" id="btn-clip-paste" type="button">Paste</button>
@@ -297,8 +312,13 @@
 			<span class="video-stage__hint">keyboard + mouse act on this area</span>
 			<p id="input-error" role="alert" class="error" style="display:none"></p>
 		</div>
-		<div class="keyboard-card" id="keyboard-card">
-			<div class="kbd" id="kbd" aria-label="Virtual keyboard"></div>
+		<div class="kbd-dock">
+			<button class="kbd-handle" id="kbd-handle" type="button" aria-expanded="false" aria-controls="keyboard-card" aria-label="Toggle virtual keyboard" title="Virtual keyboard">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+			</button>
+			<div class="keyboard-card" id="keyboard-card">
+				<div class="kbd" id="kbd" aria-label="Virtual keyboard"></div>
+			</div>
 		</div>
 	</div>
 
@@ -307,6 +327,7 @@
 		<span><b id="kpi-fps">—</b></span>
 		<span>bitrate <b id="kpi-bitrate">—</b></span>
 		<span>USB <b id="kpi-udc">—</b></span>
+		<span>KVMoSTB <b id="kpi-version">—</b></span>
 	</footer>
 </div>
 
