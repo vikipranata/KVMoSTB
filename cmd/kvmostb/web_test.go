@@ -302,3 +302,16 @@ func TestWebConsole_ServeStub(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 	}
 }
+
+func TestLoginPageShowsVersion(t *testing.T) {
+	old := version
+	version = "9.9.9"
+	t.Cleanup(func() { version = old })
+
+	rec := httptest.NewRecorder()
+	serveLoginPage(rec, httptest.NewRequest("GET", "/login", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "v9.9.9") || strings.Contains(body, "{{VERSION}}") {
+		t.Fatalf("login page should show v9.9.9, got placeholder or nothing")
+	}
+}

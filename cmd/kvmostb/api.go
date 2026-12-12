@@ -112,6 +112,7 @@ type statusResponse struct {
 	FPS            int    `json:"fps"`
 	BitrateBps     int64  `json:"bitrate_bps"`
 	WoLAvailable   bool   `json:"wol_available"`
+	Version        string `json:"version"`
 }
 
 func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
@@ -120,6 +121,7 @@ func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
 		AudioNote:      "audio unavailable: MS2109 exposes no PCM",
 		HIDAvailable:   r.HID != nil,
 		WoLAvailable:   wolMAC != nil,
+		Version:        version,
 	}
 	if r.Capture != nil {
 		width, height, fps := r.Capture.GetCaptureDims()

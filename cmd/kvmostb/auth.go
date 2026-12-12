@@ -15,6 +15,7 @@ package main
 */
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -178,7 +179,7 @@ func serveLoginPage(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(data)
+	w.Write(bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version)))
 }
 
 // sessionAuth requires a valid session cookie except on public paths. API and

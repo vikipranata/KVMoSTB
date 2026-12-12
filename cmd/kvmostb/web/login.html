@@ -34,6 +34,12 @@
 		margin-bottom: 0;
 		padding: var(--style-spacing-6);
 	}
+	.login-card__version {
+		margin: calc(-1 * var(--style-spacing-5)) 0 var(--style-spacing-6);
+		text-align: center;
+		font-size: var(--style-text-xs);
+		color: var(--style-text-muted);
+	}
 	.login-card__title {
 		margin-bottom: var(--style-spacing-6);
 		text-align: center;
@@ -52,6 +58,7 @@
 <main class="card login-card">
 	<img class="login-card__icon" src="/kvmostb.webp" alt="" width="64" height="64">
 	<div class="topbar__brand login-card__title">KVM<em>o</em>STB</div>
+	<div class="login-card__version">v{{VERSION}}</div>
 	<form id="login-form" class="form">
 		<div class="field">
 			<label class="field__label" for="username">Username</label>

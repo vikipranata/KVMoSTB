@@ -32,7 +32,7 @@ mkdir -p "$ROOT/DEBIAN" "$ROOT/usr/bin" "$ROOT/lib/systemd/system" \
 	"$ROOT/etc/kvmostb" "$ROOT/var/lib/kvmostb/iso"
 
 echo "==> building kvmostb $VERSION ($ARCH)"
-go build -trimpath -ldflags "-s -w" -o "$ROOT/usr/bin/kvmostb" ./cmd/kvmostb
+go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$ROOT/usr/bin/kvmostb" ./cmd/kvmostb
 chmod 0755 "$ROOT/usr/bin/kvmostb"
 
 install -m 0644 packaging/kvmostb-gadget.service packaging/kvmostb.service "$ROOT/lib/systemd/system/"

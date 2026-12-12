@@ -27,6 +27,9 @@ import (
 	"log"
 )
 
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 var (
 	flagVideoDevice = flag.String("video", "", "Video capture device node, e.g. /dev/video1 (auto-detected when empty)")
 	flagListen      = flag.String("listen", listenDefault(), "HTTP listen address (default: LISTEN_ADDRESS:LISTEN_PORT env, then 0.0.0.0:8080)")
