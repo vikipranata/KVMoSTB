@@ -78,4 +78,5 @@ type Instance struct {
 type videoConsumer struct {
 	takeover chan struct{}
 	done     chan struct{}
+	cid      string
 }

@@ -132,7 +132,7 @@ func (i *Instance) StartVideoCapture(res *CaptureResolution) error {
 // ServeVideoStream streams MJPEG over HTTP multipart to a single client.
 // A new client kicks out the previous one.
 func (i *Instance) ServeVideoStream(w http.ResponseWriter, req *http.Request) {
-	consumer, tookOver := i.beginVideoConsumer()
+	consumer, tookOver := i.beginVideoConsumer(req.URL.Query().Get("cid"))
 	defer i.endVideoConsumer(consumer)
 
 	if tookOver {
@@ -275,11 +275,13 @@ func writeTakeoverFrame(mimeWriter *multipart.Writer) error {
 }
 
 // beginVideoConsumer claims the single video stream for this consumer and
-// kicks out the previous one (if any).
-func (i *Instance) beginVideoConsumer() (*videoConsumer, bool) {
+// kicks out the previous one (if any). cid identifies the client so the
+// kicked browser can tell via /api/status that it lost the stream.
+func (i *Instance) beginVideoConsumer(cid string) (*videoConsumer, bool) {
 	consumer := &videoConsumer{
 		takeover: make(chan struct{}),
 		done:     make(chan struct{}),
+		cid:      cid,
 	}
 
 	i.streamMu.Lock()
@@ -306,6 +308,18 @@ func (i *Instance) endVideoConsumer(consumer *videoConsumer) {
 	}
 	i.streamMu.Unlock()
 	close(consumer.done)
+}
+
+// StreamClientID reports the client id of the active stream consumer, or ""
+// when nobody is streaming. Browsers compare it against their own id to spot
+// a takeover.
+func (i *Instance) StreamClientID() string {
+	i.streamMu.Lock()
+	defer i.streamMu.Unlock()
+	if i.activeVideoConsumer == nil {
+		return ""
+	}
+	return i.activeVideoConsumer.cid
 }
 
 // StopVideoCapture stops the video capture and closes the camera device.
