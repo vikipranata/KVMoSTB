@@ -3,6 +3,9 @@ package main
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,5 +105,52 @@ func TestTLSCorruptPairKept(t *testing.T) {
 	after, _ := os.Stat(cert)
 	if !after.ModTime().Equal(before.ModTime()) {
 		t.Fatal("corrupt certificate was overwritten")
+	}
+}
+
+func TestDualListenerRedirectsPlainHTTP(t *testing.T) {
+	cfg, _, err := tlsConfig(envMap(map[string]string{"TLS_ENABLED": "true"}), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: redirectPlain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "secure")
+	}))}
+	go srv.Serve(newDualListener(inner, cfg))
+	defer srv.Close()
+	addr := inner.Addr().String()
+
+	// A client that connects and stays silent must not block anyone else.
+	idle, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idle.Close()
+
+	plain := &http.Client{Timeout: 3 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := plain.Get("http://" + addr + "/login?next=%2F")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPermanentRedirect || resp.Header.Get("Location") != "https://"+addr+"/login?next=%2F" {
+		t.Fatalf("plain: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	secure := &http.Client{Timeout: 3 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err = secure.Get("https://" + addr + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != "secure" {
+		t.Fatalf("https: %d %q", resp.StatusCode, body)
 	}
 }

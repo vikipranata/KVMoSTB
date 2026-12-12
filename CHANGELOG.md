@@ -21,7 +21,7 @@ Backward-compatible: every route and setting from 1.0.0 still works. Upgrade wit
 - Optional HTTPS: `TLS_ENABLED=true` serves the console over TLS on the same port with a
   self-signed certificate for `kvmostb.local`, created once in `/var/lib/kvmostb/tls`.
   `TLS_CERT_PATH` and `TLS_KEY_PATH` together load your own pair. The session cookie
-  gets `Secure` under HTTPS.
+  gets `Secure` under HTTPS, and plain HTTP on the same port redirects (308) to HTTPS.
 - `STREAM_RESOLUTION` and `STREAM_FPS` set the stream mode at start-up.
 - The version shows on the login page, in the console status bar and in `/api/status`.
 - Shortcut buttons for Ctrl+Alt+Del, Alt+Tab and Ctrl+Alt+End, and a sticky Windows key

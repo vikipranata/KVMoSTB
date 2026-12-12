@@ -149,17 +149,22 @@ func runDaemon() {
 		fatal("TLS: %v", err)
 	}
 	server := &http.Server{
-		Addr:      *flagListen,
-		Handler:   runtime.buildRouter(),
-		TLSConfig: tlsCfg,
+		Addr:    *flagListen,
+		Handler: runtime.buildRouter(),
 	}
 	secureCookies = tlsCfg != nil
+	if secureCookies {
+		server.Handler = redirectPlain(server.Handler)
+	}
 
 	go func() {
 		var err error
 		if tlsCfg != nil {
-			logging.Infof("Web interface listening on https://%s (%s)", *flagListen, tlsSource)
-			err = server.ListenAndServeTLS("", "")
+			logging.Infof("Web interface listening on https://%s (%s); plain HTTP redirects", *flagListen, tlsSource)
+			var ln net.Listener
+			if ln, err = net.Listen("tcp", *flagListen); err == nil {
+				err = server.Serve(newDualListener(ln, tlsCfg))
+			}
 		} else {
 			logging.Infof("Web interface listening on http://%s", *flagListen)
 			err = server.ListenAndServe()

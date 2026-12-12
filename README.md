@@ -200,7 +200,7 @@ A `hard` NFS mount blocks every read while its server is down, which happens whe
 
 ### HTTPS
 
-With `TLS_ENABLED=true` the console serves HTTPS on the same port, and the session cookie gets the `Secure` flag. Without certificate paths, the service creates a self-signed certificate for `kvmostb.local` in `/var/lib/kvmostb/tls` (ECDSA P-256, valid ten years) and reuses it on every start, so the browser warning comes up once. Set both `TLS_CERT_PATH` and `TLS_KEY_PATH` to use your own certificate. The service refuses to start if only one is set or a file does not load. To check what it serves:
+With `TLS_ENABLED=true` the console serves HTTPS on the same port, and the session cookie gets the `Secure` flag. Plain HTTP on that port answers with a 308 redirect to the same URL over HTTPS, so old bookmarks keep working. Without certificate paths, the service creates a self-signed certificate for `kvmostb.local` in `/var/lib/kvmostb/tls` (ECDSA P-256, valid ten years) and reuses it on every start, so the browser warning comes up once. Set both `TLS_CERT_PATH` and `TLS_KEY_PATH` to use your own certificate. The service refuses to start if only one is set or a file does not load. To check what it serves:
 
 ```sh
 openssl s_client -connect <stb-address>:8080 </dev/null | openssl x509 -noout -subject -dates
@@ -312,7 +312,7 @@ The workflow can also run by hand from the Actions tab with a version number. Th
    ```
 
 4. Cable it up: the capture dongle in the USB 3.0 port, HDMI from the target PC to the dongle, and the A-to-A cable from the STB's USB 2.0 port to the target.
-5. Open `http://<stb-address>:8080` and sign in, or `https://` with `TLS_ENABLED=true`.
+5. Open `http://<stb-address>:8080` and sign in. With `TLS_ENABLED=true` the same address redirects to `https://`.
 
 To put ISO images on the STB, copy them to `/var/lib/kvmostb/iso`, or mount an NFS share so the images sit in `/mnt/shared/iso`.
 
