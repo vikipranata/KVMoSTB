@@ -194,3 +194,68 @@ func TestOpenConcurrentWithAccessors(t *testing.T) {
 		t.Fatal("deadlock: concurrent Open + accessors never finished")
 	}
 }
+
+// TestWriterDropPathNeverParksCallers: two producers hammer WriteKeyboard
+// while the writer goroutine is blocked on a full TCP buffer. A rival can
+// refill the slot between the drop path's pop and push; the re-push must not
+// park the producer.
+func TestWriterDropPathNeverParksCallers(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := l.Accept()
+		if err == nil {
+			accepted <- c
+		}
+	}()
+	client, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var kbd net.Conn
+	select {
+	case kbd = <-accepted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no accept")
+	}
+	defer kbd.Close()
+	tcpClient, ok := client.(*net.TCPConn)
+	if !ok {
+		t.Fatal("expected *net.TCPConn")
+	}
+	kf, err := tcpClient.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kf.Close()
+
+	g := &Gadget{keyboard: kf, mouse: os.NewFile(0, "/dev/null")}
+	w := NewHIDWriter(g)
+
+	const flood = 20000
+	for i := 0; i < flood; i++ {
+		w.WriteKeyboard([8]byte{1, byte(i % 251)})
+	}
+	time.Sleep(300 * time.Millisecond) // let the writer goroutine hit the wall
+
+	done := make(chan struct{}, 2)
+	for p := 0; p < 2; p++ {
+		go func(seed byte) {
+			for j := 0; j < 100; j++ {
+				w.WriteKeyboard([8]byte{2, seed, byte(j)})
+			}
+			done <- struct{}{}
+		}(byte(p))
+	}
+	select {
+	case <-done:
+		<-done
+	case <-time.After(3 * time.Second):
+		t.Fatal("producer parked in the drop path")
+	}
+}

@@ -73,7 +73,10 @@ func (w *HIDWriter) WriteKeyboard(r [8]byte) error {
 	default:
 		<-w.kbdCh // drop the oldest, fresh input wins
 		w.warnRatef("HID keyboard queue full; dropped oldest report")
-		w.kbdCh <- r
+		select {
+		case w.kbdCh <- r:
+		default: // rival refilled the slot between pop and push; drop rather than park
+		}
 	}
 	return nil
 }
@@ -86,7 +89,10 @@ func (w *HIDWriter) WriteMouse(r [6]byte) error {
 	default:
 		<-w.mouseCh
 		w.warnRatef("HID mouse queue full; dropped oldest report")
-		w.mouseCh <- r
+		select {
+		case w.mouseCh <- r:
+		default: // rival refilled the slot between pop and push; drop rather than park
+		}
 	}
 	return nil
 }
