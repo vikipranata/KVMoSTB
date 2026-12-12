@@ -22,8 +22,8 @@ The software is one [Go](https://go.dev) binary of about 8 MB with the web conso
 | Video | MS2109 USB capture dongle, V4L2, MJPEG |
 | Keyboard and mouse | dwc2 USB OTG gadget, configfs, `f_hid` |
 | Virtual media | `f_mass_storage`, ISO files from NFS or a local folder |
-| Console | Vanilla HTML and JavaScript, HTTP and WebSocket, form login with a session cookie |
-| Packaging | `.deb`, systemd, GitHub Actions release workflow |
+| Console | Vanilla HTML and JavaScript, HTTP or HTTPS and WebSocket, form login with a session cookie |
+| Packaging | `.deb` with no dependencies, systemd, GitHub Actions release workflow |
 
 ## Contents
 
@@ -42,9 +42,12 @@ The software is one [Go](https://go.dev) binary of about 8 MB with the web conso
 ## Features
 
 - **Video.** MJPEG from a USB capture dongle at 640x480, 1280x720 or 1920x1080, at 25, 30 or 60 fps. The default is 1280x720 at 30 fps. Fullscreen, screenshots, and live resolution, frame rate and bitrate.
-- **Keyboard and mouse.** Physical keys, a full-size on-screen keyboard with sticky Ctrl and Alt, a clipboard box that types text into the target, and an absolute mouse.
-- **Virtual media.** Mount an ISO from an NFS share or a local folder as a USB CD-ROM, and unmount it, from the console.
-- **Sign-in.** A form login with a session cookie. It fails closed: with no credentials configured, nobody can sign in.
+- **Keyboard and mouse.** Physical keys, a full-size on-screen keyboard with sticky Ctrl, Alt and Windows keys, a clipboard box that types text into the target, shortcut buttons for Ctrl+Alt+Del, Alt+Tab and Ctrl+Alt+End, and an absolute mouse.
+- **Virtual media.** Mount an ISO from an NFS share or a local folder as a USB CD-ROM, and unmount it, from the console. Local images still list when the NFS server is down.
+- **Power on.** A button wakes the target with Wake-on-LAN, sent by the service itself or by the bundled `etherwake`.
+- **Refresh.** A button releases stuck keys and mouse buttons and re-detects the capture dongle, so a frozen picture comes back without restarting the services.
+- **Sign-in.** A form login with a session cookie. It fails closed: with no credentials configured, nobody can sign in. HTTPS is optional, with a self-signed or your own certificate.
+- **Offline install.** The `.deb` has no dependencies. The tools it runs ship inside it.
 - **Boot to ready.** Two systemd units bring the USB gadget and the console up after every reboot.
 
 ## Architecture
@@ -169,9 +172,15 @@ More captures in [`screenshots`](screenshots/)
 
 ## How it works
 
+### Console layout
+
+The video fills the window. The top bar has the logo and the input status on the left, and the keyboard, screenshot, fullscreen, theme and sign-out buttons on the right. A side panel slides over the video from the left edge. It has four sections: Shortcuts (Power On and three key combinations), Stream Config (resolution, frame rate, Apply and Refresh), Clipboard and Virtual Media. The on-screen keyboard slides up from a handle at the bottom of the video. The status bar on the right shows the stream mode, bitrate, USB state and version.
+
 ### Video
 
-The MS2109 turns the target's HDMI output into a USB video stream. `kvmostb` opens it through V4L2 and serves the MJPEG frames as a multipart HTTP stream, which the browser shows in an `<img>` tag. The resolution menu is the fixed list above intersected with what the dongle advertises, so the 25 fps option exists only at 1080p. One client streams at a time, and a new client takes over from the old one.
+The MS2109 turns the target's HDMI output into a USB video stream. `kvmostb` opens it through V4L2 and serves the MJPEG frames as a multipart HTTP stream, which the browser shows in an `<img>` tag. The resolution menu is the fixed list above intersected with what the dongle advertises, so the 25 fps option exists only at 1080p. One client streams at a time, and a new client takes over from the old one. `STREAM_RESOLUTION` and `STREAM_FPS` set the mode at start-up.
+
+Refresh calls `/api/hid/reset`, then `/api/video/reset`. The second call stops the capture and writes `0`, then `1`, to the dongle's `authorized` file in sysfs. The kernel drops the dongle and detects it again, and the stream restarts in the same mode on the new `/dev/videoN`. It takes about a second.
 
 ### Keyboard and mouse
 
@@ -182,6 +191,20 @@ Browsers send mouse coordinates as 12-bit values (0-4095). The gadget uses 16-bi
 ### Virtual media
 
 The gadget starts with no mass-storage function. Mounting an ISO from the console adds a `mass_storage` function with the image as its backing file and rebinds the UDC, so the target sees a new USB CD-ROM. Unmounting removes the function the same way. The search roots are `/mnt/shared/iso` (NFS) and `ISO_LOCATION_DIR`.
+
+A `hard` NFS mount blocks every read while its server is down, which happens when the NFS server is the target PC and the target sits in its BIOS. The list gives each root two seconds, then skips it and logs a warning, so the local folder still lists. Keep a recovery image in the local folder if your NFS server can be the target.
+
+### Power on
+
+`POWERON_SOURCE` picks the method. `wakeonlan`, the default, has the service send the Wake-on-LAN magic packet itself, as a UDP broadcast to `255.255.255.255:9`. `etherwake` runs the bundled Debian `etherwake`, which sends a raw Ethernet frame on `INTERFACE_ETHERWAKE`; use it when the target ignores the UDP packet. Each method takes its MAC from its own variable. The button stays disabled until that MAC is set, and its tooltip names the method and the MAC, or the reason it is disabled. `external` is reserved for an IoT relay or ATX power switch and is not implemented yet.
+
+### HTTPS
+
+With `TLS_ENABLED=true` the console serves HTTPS on the same port, and the session cookie gets the `Secure` flag. Without certificate paths, the service creates a self-signed certificate for `kvmostb.local` in `/var/lib/kvmostb/tls` (ECDSA P-256, valid ten years) and reuses it on every start, so the browser warning comes up once. Set both `TLS_CERT_PATH` and `TLS_KEY_PATH` to use your own certificate. The service refuses to start if only one is set or a file does not load. To check what it serves:
+
+```sh
+openssl s_client -connect <stb-address>:8080 </dev/null | openssl x509 -noout -subject -dates
+```
 
 ### Sign-in
 
@@ -222,17 +245,19 @@ sequenceDiagram
 | --- | --- | --- |
 | `/healthz` | GET | Liveness probe, no sign-in. |
 | `/api/login`, `/api/logout` | POST | Start and end a session. |
-| `/api/status` | GET | Video, USB state and mounted ISO. |
+| `/api/status` | GET | Video, USB state, mounted ISO, power-on method and version. |
 | `/api/video/stream` | GET | MJPEG stream. |
 | `/api/video/screenshot` | GET | One JPEG frame. |
 | `/api/video/resolutions` | GET | The resolution and frame-rate menu. |
 | `/api/video/resolution` | POST | Set `width`, `height` and `fps`. |
+| `/api/video/reset` | POST | Re-detect the capture dongle and restart the stream. |
 | `/ws/hid` | WebSocket | Keyboard and mouse events. |
 | `/api/hid/reset` | POST | Release every key and button. |
 | `/api/hid/jiggler` | GET, POST | Read or set the mouse jiggler. |
 | `/api/iso/list` | GET | ISO files in the search roots. |
 | `/api/iso/status` | GET | Mounted ISO and USB state. |
 | `/api/iso/mount` | POST | Mount `?file=<path>`; with no `file`, unmount. |
+| `/api/power/on` | POST | Power the target on. 428 when not configured, 503 when the tool is missing. |
 
 ## Build
 
@@ -244,23 +269,26 @@ You need Go 1.24 or newer. The three Go dependencies are vendored in `third_part
 sudo apt-get install gcc-aarch64-linux-gnu libc6-dev-arm64-cross linux-libc-dev-arm64-cross dpkg
 ```
 
+The package carries its own arm64 `v4l2-ctl`, `modprobe` and `etherwake`, so it installs with no network. `packaging/fetch-deps.sh` downloads them, with the libraries they need except libc, from the Debian trixie archive into `packaging/deps/`. Run it once with network access; `build-deb.sh` stops if the folder is missing.
+
 Run the tests, then build the package:
 
 ```sh
 go test ./...
-./packaging/build-deb.sh                  # dist/kvmostb_1.0.0_arm64.deb
-VERSION=1.0.1 ./packaging/build-deb.sh    # another version
+./packaging/fetch-deps.sh
+./packaging/build-deb.sh                  # dist/kvmostb_1.1.0_arm64.deb
+VERSION=1.1.1 ./packaging/build-deb.sh    # another version
 ```
 
 To build on the STB itself, install `gcc` and run `go build -o kvmostb ./cmd/kvmostb`.
 
 ### Releases
 
-Pushing a tag such as `v1.0.0` starts `.github/workflows/release.yml`. It runs the tests, builds `kvmostb_1.0.0_arm64.deb`, checks that the binary is arm64, and attaches the package and its SHA-256 checksum to a GitHub release.
+Pushing a tag such as `v1.1.0` starts `.github/workflows/release.yml`. It runs the tests, fetches the bundled tools, builds `kvmostb_1.1.0_arm64.deb`, checks that the binary is arm64, and attaches the package and its SHA-256 checksum to a GitHub release.
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 The workflow can also run by hand from the Actions tab with a version number. That run keeps the package as a build artifact and does not publish a release.
@@ -268,11 +296,13 @@ The workflow can also run by hand from the Actions tab with a version number. Th
 ## Install
 
 1. Download `kvmostb_<version>_arm64.deb` from the [releases page](https://github.com/vikipranata/KVMoSTB/releases) and copy it to the STB.
-2. Install it. `dpkg` pulls in `kmod` and `v4l-utils` if `apt` resolves the dependencies:
+2. Install it. The package has no dependencies, so this works offline:
 
    ```sh
-   sudo apt install ./kvmostb_1.0.0_arm64.deb
+   sudo dpkg -i kvmostb_1.1.0_arm64.deb
    ```
+
+   It puts `v4l2-ctl`, `modprobe` and `etherwake` in `/usr/lib/kvmostb/bin`, with their libraries in a private folder. Only the two KVMoSTB services have that folder on their `PATH`.
 
 3. Set the credentials. The service refuses every sign-in until both are set:
 
@@ -282,9 +312,9 @@ The workflow can also run by hand from the Actions tab with a version number. Th
    ```
 
 4. Cable it up: the capture dongle in the USB 3.0 port, HDMI from the target PC to the dongle, and the A-to-A cable from the STB's USB 2.0 port to the target.
-5. Open `http://<stb-address>:8080` and sign in.
+5. Open `http://<stb-address>:8080` and sign in, or `https://` with `TLS_ENABLED=true`.
 
-To put ISO images on the STB, copy them to `/var/lib/kvmostb/iso`, or mount an NFS share at `/mnt/shared/iso`.
+To put ISO images on the STB, copy them to `/var/lib/kvmostb/iso`, or mount an NFS share so the images sit in `/mnt/shared/iso`.
 
 Check the services with:
 
@@ -293,7 +323,7 @@ systemctl status kvmostb-gadget kvmostb
 journalctl -u kvmostb -f
 ```
 
-Upgrading is the same `apt install ./kvmostb_<new>.deb`. It keeps `/etc/kvmostb/kvmostb.env` and restarts the service.
+Upgrading is the same `dpkg -i` with the new package. It keeps `/etc/kvmostb/kvmostb.env`, restarts the service and signs everyone out. New settings from a release are in `/etc/kvmostb/kvmostb.env.example`.
 
 ## Configuration
 
@@ -308,15 +338,27 @@ Upgrading is the same `apt install ./kvmostb_<new>.deb`. It keeps `/etc/kvmostb/
 | `ISO_AUTO_MOUNT` | `false` | Set to `true` to mount the newest ISO at boot. |
 | `ISO_LOCATION_DIR` | `/var/lib/kvmostb/iso` | Local ISO folder. `/mnt/shared/iso` is always searched first. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `STREAM_RESOLUTION` | `1280x720` | Stream size at start-up, as `WIDTHxHEIGHT`. |
+| `STREAM_FPS` | `30` | Frame rate at start-up. |
+| `POWERON_SOURCE` | `wakeonlan` | Power On method: `wakeonlan` or `etherwake`. `external` is reserved. |
+| `MACADDR_WOL` | none | Target MAC for `wakeonlan`. |
+| `MACADDR_ETHERWAKE` | none | Target MAC for `etherwake`. |
+| `INTERFACE_ETHERWAKE` | `eth0` | STB network interface `etherwake` sends on. |
+| `TLS_ENABLED` | `false` | `true` serves HTTPS. |
+| `TLS_CERT_PATH` | none | Your certificate (PEM). Set it with `TLS_KEY_PATH`, or leave both empty for a self-signed one. |
+| `TLS_KEY_PATH` | none | The key for `TLS_CERT_PATH` (PEM). |
+
+A `STREAM_RESOLUTION` and `STREAM_FPS` pair that the dongle does not offer falls back to 1280x720 at 30 fps, with a warning in the log.
 
 The binary also takes `-video`, `-listen`, `-jpeg-quality` and `-log-level` flags. `-video` is auto-detected when empty, so the dongle keeps working if its `/dev/videoN` number changes.
 
 ## Limitations
 
-- The console speaks plain HTTP and keeps sessions in memory. Sessions end when the service restarts, and login attempts are not rate limited. Put the console behind a VPN or a reverse proxy with TLS before you expose it beyond your LAN.
+- Sessions live in memory and end when the service restarts, and login attempts are not rate limited. Even with HTTPS on, keep the console on your LAN or behind a VPN.
 - The mouse is absolute and declared as a boot mouse. BIOS or UEFI firmware that binds the boot-mouse protocol may misread it. Operating systems are unaffected. This has not been tested on real firmware.
 - Typing into a Linux text console works only when that console is the foreground virtual terminal. Run `sudo chvt 1` on the target if text goes nowhere.
 - The capture dongle has no audio, so there is no sound.
+- Both power-on methods use broadcasts, so they reach only a target on the STB's own network segment.
 - The 1.0.0 release was tested with the STB cabled to itself, not against a separate target PC. See [CHANGELOG.md](CHANGELOG.md) for the details.
 
 ## Credits

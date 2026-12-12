@@ -391,7 +391,7 @@ function buildVirtualKeyboard() {
 
 buildVirtualKeyboard();
 
-// KEYBOARD overlay: the top-bar icon and the centred handle both toggle it.
+// The top-bar icon and the handle under the video both toggle the keyboard.
 const keyboardCard = $("keyboard-card");
 const kbdToggles = [$("kbd-toggle"), $("kbd-handle")];
 for (const btn of kbdToggles) {
@@ -401,7 +401,7 @@ for (const btn of kbdToggles) {
 	});
 }
 
-// SIDEBAR: noVNC-style overlay; the open/closed state survives a reload.
+// The sidebar remembers whether it was open across reloads.
 const sidebar = $("sidebar");
 const sidebarToggle = $("sidebar-toggle");
 function setSidebar(open) {

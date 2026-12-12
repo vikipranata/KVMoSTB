@@ -67,7 +67,7 @@ func (r *Runtime) buildRouter() http.Handler {
 	mux.HandleFunc("/api/video/resolution", r.handleSetResolution)
 	mux.HandleFunc("/api/video/reset", r.handleVideoReset)
 
-	/* Power (Wake-on-LAN) */
+	/* Power */
 	mux.HandleFunc("/api/power/on", handlePowerOn)
 
 	/* Web console (embedded) */

@@ -3,6 +3,62 @@
 All notable changes to KVMoSTB. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-12
+
+Backward-compatible: every route and setting from 1.0.0 still works. Upgrade with
+`dpkg -i`; the existing `/etc/kvmostb/kvmostb.env` is kept.
+
+### Added
+
+- Power On button with a choice of method in `POWERON_SOURCE`. `wakeonlan` (default)
+  sends the magic packet from the service as a UDP broadcast; `etherwake` runs the
+  bundled Debian `etherwake` on `INTERFACE_ETHERWAKE` (default `eth0`). Each reads its
+  own MAC from `MACADDR_WOL` or `MACADDR_ETHERWAKE`. The button tooltip shows the method
+  and MAC, or why it is disabled. `POWERON_SOURCE=external` is reserved and not
+  implemented. Route: `POST /api/power/on`.
+- Refresh also re-detects the capture dongle (`POST /api/video/reset`), so a frozen
+  picture comes back without restarting `kvmostb` and `kvmostb-gadget`.
+- Optional HTTPS: `TLS_ENABLED=true` serves the console over TLS on the same port with a
+  self-signed certificate for `kvmostb.local`, created once in `/var/lib/kvmostb/tls`.
+  `TLS_CERT_PATH` and `TLS_KEY_PATH` together load your own pair. The session cookie
+  gets `Secure` under HTTPS.
+- `STREAM_RESOLUTION` and `STREAM_FPS` set the stream mode at start-up.
+- The version shows on the login page, in the console status bar and in `/api/status`.
+- Shortcut buttons for Ctrl+Alt+Del, Alt+Tab and Ctrl+Alt+End, and a sticky Windows key
+  on the on-screen keyboard.
+- `packaging/fetch-deps.sh` downloads the bundled arm64 tools from Debian trixie. The
+  release workflow runs it before the build.
+
+### Changed
+
+- Console layout: the video fills the window, and the controls sit in a side panel that
+  slides over it (Shortcuts, Stream Config, Clipboard, Virtual Media). The input status
+  sits next to the logo. The on-screen keyboard opens from a handle at the bottom of the
+  video. The status bar is right-aligned.
+- The `.deb` has no `Depends` and installs offline. `v4l2-ctl`, `modprobe` and
+  `etherwake` ship in `/usr/lib/kvmostb/bin` with their libraries in a private folder.
+  Only the two KVMoSTB units put that folder on `PATH`; `ld.so.conf` is not touched.
+  `build-deb.sh` stops if the bundled tools are missing.
+
+### Fixed
+
+- **Virtual media listed nothing while the target was in its BIOS.** On the test setup
+  the NFS server for `/mnt/shared` is the target PC, mounted `hard`. With the target in
+  firmware every `readdir` on the share blocked, and the ISO list waited on it before
+  reading the local folder. Each root now gets two seconds and is skipped with a warning
+  if it does not answer, so local images still list and mount. One scan per hung root
+  runs at a time.
+
+### Not tested
+
+- Power On against a powered-off target. Both methods were configured on the STB and the
+  button showed the right method, but no packet was sent: the target was running.
+- `etherwake` sending a packet. The bundled binary runs and prints its usage.
+- A custom certificate from `TLS_CERT_PATH` and `TLS_KEY_PATH` on the STB. It is covered by
+  unit tests; the self-signed path was checked on the STB.
+- The ISO-list fix with the target actually in its BIOS. It is covered by unit tests that
+  hang a fake root.
+
 ## [1.0.0] - 2026-11-25
 
 First release. The project was developed as miniKVMoIP from 2026-11-19 and renamed

@@ -74,7 +74,7 @@
 	}
 	#input-error { position: absolute; top: var(--style-spacing-3); left: 50%; transform: translateX(-50%); margin: 0; z-index: 5; }
 
-	/* Status bar: stream + USB state, no buttons */
+	/* Status bar: stream, USB state and version, right-aligned */
 	.statusbar {
 		display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px var(--style-spacing-4);
 		min-height: 30px; padding: 4px var(--style-spacing-4);
@@ -150,7 +150,6 @@
 	.sc-btn svg { width: 20px; height: 20px; color: var(--style-text-secondary); }
 	.sc-btn--power svg { color: var(--style-status-success); }
 
-	/* Paste */
 	#clip-text {
 		width: 247px; height: 300px; box-sizing: border-box; resize: vertical;
 		padding: var(--style-spacing-2) var(--style-spacing-3);
