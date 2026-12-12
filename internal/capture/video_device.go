@@ -171,7 +171,7 @@ func (i *Instance) streamMJPEG(w http.ResponseWriter, req *http.Request, consume
 		}
 	}
 
-	i.lastFrameAt = time.Time{}
+	i.lastFrameAt.Store(0)
 	var frame []byte
 	var partWriter io.Writer
 	var err error
@@ -234,15 +234,20 @@ func (i *Instance) streamMJPEG(w http.ResponseWriter, req *http.Request, consume
 			logging.Errorf("write image: %s", err)
 		}
 
+		// Cache the last good frame for screenshots; they must never drain
+		// frames away from this live consumer.
+		cached := frame
+		i.lastFrame.Store(&cached)
+
 		// Live bitrate: exponential moving average of per-frame rate
-		now := time.Now()
-		if !i.lastFrameAt.IsZero() {
-			if dt := now.Sub(i.lastFrameAt).Seconds(); dt > 0 {
+		now := time.Now().UnixNano()
+		if prev := i.lastFrameAt.Load(); prev != 0 {
+			if dt := float64(now-prev) / 1e9; dt > 0 {
 				inst := float64(len(frame)) * 8 / dt
 				i.bitrateBps.Store(int64(float64(i.bitrateBps.Load())*0.8 + inst*0.2))
 			}
 		}
-		i.lastFrameAt = now
+		i.lastFrameAt.Store(now)
 
 		// Flush so the frame reaches the client immediately
 		if flusher, ok := w.(http.Flusher); ok {
@@ -278,10 +283,12 @@ func writeTakeoverFrame(mimeWriter *multipart.Writer) error {
 // kicks out the previous one (if any). cid identifies the client so the
 // kicked browser can tell via /api/status that it lost the stream.
 func (i *Instance) beginVideoConsumer(cid string) (*videoConsumer, bool) {
+	seq := i.seq.Add(1)
 	consumer := &videoConsumer{
 		takeover: make(chan struct{}),
 		done:     make(chan struct{}),
 		cid:      cid,
+		token:    fmt.Sprintf("%s#%d", cid, seq),
 	}
 
 	i.streamMu.Lock()
@@ -310,16 +317,17 @@ func (i *Instance) endVideoConsumer(consumer *videoConsumer) {
 	close(consumer.done)
 }
 
-// StreamClientID reports the client id of the active stream consumer, or ""
-// when nobody is streaming. Browsers compare it against their own id to spot
-// a takeover.
+// StreamClientID reports the token of the active stream consumer, or "" when
+// nobody is streaming. Browsers compare the cid prefix before "#" against
+// their own id to spot a takeover; the sequence suffix keeps duplicate or
+// empty cids from colliding.
 func (i *Instance) StreamClientID() string {
 	i.streamMu.Lock()
 	defer i.streamMu.Unlock()
 	if i.activeVideoConsumer == nil {
 		return ""
 	}
-	return i.activeVideoConsumer.cid
+	return i.activeVideoConsumer.token
 }
 
 // StopVideoCapture stops the video capture and closes the camera device.
@@ -338,7 +346,8 @@ func (i *Instance) StopVideoCapture() error {
 	}
 	i.Capturing = false
 	i.bitrateBps.Store(0)
-	i.lastFrameAt = time.Time{}
+	i.lastFrameAt.Store(0)
+	i.lastFrame.Store(nil)
 	return nil
 }
 
@@ -469,8 +478,13 @@ func GetV4L2FormatInfo(devicePath string) ([]FormatInfo, error) {
 // CaptureScreenshot captures a single frame and returns it as JPEG.
 // Uses the live stream when capturing, otherwise temporarily opens the device.
 func (i *Instance) CaptureScreenshot() ([]byte, error) {
-	// If the device is already capturing, grab a frame from the current stream
+	// If the device is already capturing, serve the frame the live streamer
+	// cached; draining the buffer here would steal frames from the consumer.
 	if i.Capturing && i.frames_buff != nil {
+		if f := i.lastFrame.Load(); f != nil && len(*f) > 0 && isJPEG(*f) {
+			return *f, nil
+		}
+		// Nothing streamed yet: bounded drain of the live buffer.
 		for j := 0; j < 5; j++ {
 			select {
 			case <-i.frames_buff:

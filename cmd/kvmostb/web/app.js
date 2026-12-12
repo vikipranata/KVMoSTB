@@ -72,7 +72,7 @@ async function pollStatus() {
 		// from who holds the stream (design rev 2).
 		const handoff = s.stream_handoff;
 		const others = (s.stream_sessions || []).filter((c) => c !== myCID);
-		lastOwner = s.stream_cid || "";
+		lastOwner = (s.stream_cid || "").split("#")[0];
 		lastOthers = others.length;
 		if (!attached && !waiting) {
 			if (others.length) {

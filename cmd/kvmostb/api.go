@@ -198,7 +198,7 @@ func (r *Runtime) handleResolutions(w http.ResponseWriter, req *http.Request) {
 
 // With no video device the stream and screenshot endpoints answer 503.
 func (r *Runtime) handleVideoStream(w http.ResponseWriter, req *http.Request) {
-	if r.Capture == nil {
+	if r.Capture == nil || !r.Capture.IsCapturing() {
 		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("video offline"))
 		return
 	}

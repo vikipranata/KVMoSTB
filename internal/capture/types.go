@@ -9,7 +9,6 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/vladimirvivien/go4vl/device"
 	"github.com/vladimirvivien/go4vl/v4l2"
@@ -66,10 +65,14 @@ type Instance struct {
 	streamInfo         string
 
 	/* Live bitrate (bits/s, exponential moving average over streamed frames).
-	   bitrateBps is atomic; lastFrameAt is only touched by the active
-	   streamer goroutine and reset in StopVideoCapture. */
+	   bitrateBps and lastFrameAt are atomic: ownership transfer and
+	   StopVideoCapture do not join the outgoing streamer, so the two writers
+	   must not race. lastFrame caches the last streamed JPEG so screenshots
+	   never steal frames from a live consumer. */
 	bitrateBps  atomic.Int64
-	lastFrameAt time.Time
+	lastFrameAt atomic.Int64 // unixnano; 0 = no frame yet
+	lastFrame   atomic.Pointer[[]byte]
+	seq         atomic.Int64 // stream epoch; makes consumer tokens injective
 
 	streamMu            sync.Mutex
 	activeVideoConsumer *videoConsumer
@@ -79,4 +82,5 @@ type videoConsumer struct {
 	takeover chan struct{}
 	done     chan struct{}
 	cid      string
+	token    string // cid#seq — injective per connection
 }

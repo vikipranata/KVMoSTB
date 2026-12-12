@@ -10,7 +10,23 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"kvmostb/internal/capture"
 )
+
+// A stream request during the dead window (device stopped) must answer 503,
+// not an empty 200 multipart stream.
+func TestVideoStreamDeadWindow503(t *testing.T) {
+	r := &Runtime{Capture: &capture.Instance{}}
+	tok, _ := sessions.newSession()
+	req := httptest.NewRequest(http.MethodGet, "/api/video/stream", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: tok})
+	rec := httptest.NewRecorder()
+	r.buildRouter().ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("dead-window stream -> %d, want 503", rec.Code)
+	}
+}
 
 func TestGateCleansTraversalSpellings(t *testing.T) {
 	h := (&Runtime{}).buildRouter()
