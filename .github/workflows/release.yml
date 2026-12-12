@@ -59,6 +59,9 @@ jobs:
           GOPROXY: "off"
           GOFLAGS: "-mod=mod"
 
+      - name: Fetch the bundled arm64 tools
+        run: ./packaging/fetch-deps.sh
+
       - name: Build the package
         run: ./packaging/build-deb.sh
         env:

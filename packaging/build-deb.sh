@@ -5,7 +5,7 @@
 #   VERSION=1.2.3 ./packaging/build-deb.sh
 #
 # Offline install: v4l2-ctl and modprobe ship inside the package
-# (packaging/deps/{bin,lib}, copied from an arm64 Armbian/Debian trixie host)
+# (packaging/deps/{bin,lib}, filled by packaging/fetch-deps.sh from Debian trixie)
 # under /usr/lib/kvmostb. Each tool runs through a wrapper that sets
 # LD_LIBRARY_PATH to the private lib dir, so nothing touches the system
 # linker config. libc/libm are not bundled: every Debian system has them.
