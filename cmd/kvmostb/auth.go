@@ -16,6 +16,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -186,6 +187,8 @@ func serveLoginPage(w http.ResponseWriter, _ *http.Request) {
 
 // sessionAuth requires a valid session cookie except on public paths. API and
 // WebSocket routes get 401 without one; HTML routes redirect to /login.
+// The validated token is stashed on the request context so long-lived
+// connections (WebSocket) can re-check it after the upgrade.
 func sessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if publicPath(req.URL.Path) {
@@ -193,6 +196,7 @@ func sessionAuth(next http.Handler) http.Handler {
 			return
 		}
 		if c, err := req.Cookie(sessionCookieName); err == nil && sessions.valid(c.Value) {
+			req = req.WithContext(context.WithValue(req.Context(), sessionTokenKey, c.Value))
 			next.ServeHTTP(w, req)
 			return
 		}
@@ -202,6 +206,17 @@ func sessionAuth(next http.Handler) http.Handler {
 		}
 		http.Redirect(w, req, "/login", http.StatusFound)
 	})
+}
+
+type sessionCtxKey int
+
+const sessionTokenKey sessionCtxKey = 0
+
+// SessionToken returns the session token sessionAuth stashed on the request
+// context, or "" for an anonymous request.
+func SessionToken(ctx context.Context) string {
+	tok, _ := ctx.Value(sessionTokenKey).(string)
+	return tok
 }
 
 // publicPath lists routes reachable without a session. The static assets are

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -208,4 +209,54 @@ func TestWRRidDroppedByQueuePressure(t *testing.T) {
 	if ack.Status != "ok" {
 		t.Fatalf("ACK r1 status = %q, want ok (rid must not be dropped)", ack.Status)
 	}
+}
+
+func TestWSRevokedClosesConnection(t *testing.T) {
+	var revoked atomic.Bool
+	w := newBlockingWriter()
+	c := NewController(nil, w)
+	b := testWSBounds()
+	b.pongWait = 200 * time.Millisecond // ping tick every 100ms
+	returned := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+		WebSocketHandlerWithRevoked(c, b, revoked.Load)(resp, req)
+		close(returned)
+	}))
+	t.Cleanup(srv.Close)
+	conn := wsDial(t, srv.URL)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		revoked.Store(true)
+	}()
+	writeJSON(t, conn, HIDCommand{Event: EventTypeKeyPress, Keycode: 4})
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := conn.ReadMessage(); err == nil {
+		t.Fatal("revoked connection stayed open")
+	}
+	select {
+	case <-returned:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler retained after revocation")
+	}
+}
+
+func wsDial(t *testing.T, srvURL string) *websocket.Conn {
+	t.Helper()
+	url := "ws" + strings.TrimPrefix(srvURL, "http")
+	dialer := websocket.Dialer{NetDial: func(network, addr string) (net.Conn, error) {
+		c, err := net.Dial(network, addr)
+		if err != nil {
+			return nil, err
+		}
+		if tc, ok := c.(*net.TCPConn); ok {
+			_ = tc.SetReadBuffer(4096)
+		}
+		return c, nil
+	}}
+	conn, _, err := dialer.Dial(url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return conn
 }

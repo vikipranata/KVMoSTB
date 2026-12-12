@@ -66,6 +66,17 @@ func WebSocketHandler(c *Controller) http.HandlerFunc {
 }
 
 func WebSocketHandlerWith(c *Controller, b wsBounds) http.HandlerFunc {
+	return WebSocketHandlerWithRevoked(c, b, nil)
+}
+
+// WebSocketHandlerRevoked serves /ws/hid and closes the connection once
+// revoked() reports true: the session was logged out or expired after the
+// upgrade, and its commands must stop reaching the gadget.
+func WebSocketHandlerRevoked(c *Controller, revoked func() bool) http.HandlerFunc {
+	return WebSocketHandlerWithRevoked(c, defaultWSBounds(), revoked)
+}
+
+func WebSocketHandlerWithRevoked(c *Controller, b wsBounds, revoked func() bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -108,6 +119,10 @@ func WebSocketHandlerWith(c *Controller, b wsBounds) http.HandlerFunc {
 				case <-done:
 					return
 				case <-pingTicker.C:
+					if revoked != nil && revoked() {
+						conn.Close() // read loop breaks; teardown follows
+						return
+					}
 					wsMu.Lock()
 					conn.SetWriteDeadline(time.Now().Add(b.writeLimit))
 					err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(b.writeLimit))
@@ -152,6 +167,12 @@ func WebSocketHandlerWith(c *Controller, b wsBounds) http.HandlerFunc {
 			if err := json.Unmarshal(message, &cmd); err != nil {
 				logging.Warnf("websocket message parse: %v", err)
 				continue
+			}
+
+			// A revoked session stops at the door: no queued command may
+			// reach the gadget after logout or expiry.
+			if revoked != nil && revoked() {
+				break
 			}
 
 			// Record activity for mouse jiggler idle detection

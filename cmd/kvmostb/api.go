@@ -51,6 +51,10 @@ func (r *Runtime) buildRouter() http.Handler {
 			writeError(w, http.StatusServiceUnavailable, fmt.Errorf("HID gadget not available"))
 			return
 		}
+		if tok := SessionToken(req.Context()); tok != "" {
+			hid.WebSocketHandlerRevoked(r.HID, func() bool { return !sessions.valid(tok) })(w, req)
+			return
+		}
 		hid.WebSocketHandler(r.HID)(w, req)
 	})
 	mux.HandleFunc("/api/hid/reset", r.handleHIDReset)
