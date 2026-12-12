@@ -42,7 +42,7 @@ The software is one [Go](https://go.dev) binary of about 8 MB with the web conso
 ## Features
 
 - **Video.** MJPEG from a USB capture dongle at 640x480, 1280x720 or 1920x1080, at 25, 30 or 60 fps. The default is 1280x720 at 30 fps. Fullscreen, screenshots, and live resolution, frame rate and bitrate.
-- **Keyboard and mouse.** Physical keys, a full-size on-screen keyboard with sticky Ctrl, Alt and Windows keys, a clipboard box that types text into the target, shortcut buttons for Ctrl+Alt+Del, Alt+Tab and Ctrl+Alt+End, and an absolute mouse.
+- **Keyboard and mouse.** Physical keys, a full-size on-screen keyboard with sticky Ctrl, Alt and Windows keys, a clipboard box that types text into the target, Ctrl+Shift+V that pastes the local clipboard straight into the target, shortcut buttons for Ctrl+Alt+Del, Alt+Tab and Ctrl+Alt+End, and an absolute mouse.
 - **Virtual media.** Mount an ISO from an NFS share or a local folder as a USB CD-ROM, and unmount it, from the console. Local images still list when the NFS server is down.
 - **Power on.** A button wakes the target with Wake-on-LAN, sent by the service itself or by the bundled `etherwake`.
 - **Refresh.** A button releases stuck keys and mouse buttons and re-detects the capture dongle, so a frozen picture comes back without restarting the services.

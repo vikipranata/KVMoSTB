@@ -23,6 +23,9 @@ Backward-compatible: every route and setting from 1.0.0 still works. Upgrade wit
   `TLS_CERT_PATH` and `TLS_KEY_PATH` together load your own pair. The session cookie
   gets `Secure` under HTTPS, and plain HTTP on the same port redirects (308) to HTTPS.
 - `STREAM_RESOLUTION` and `STREAM_FPS` set the stream mode at start-up.
+- Ctrl+Shift+V on the console types the local clipboard into the target. The paste
+  event carries the text, so it works over plain HTTP and HTTPS alike. The Clipboard
+  card reports how many characters were sent.
 - The version shows on the login page, in the console status bar and in `/api/status`.
 - Shortcut buttons for Ctrl+Alt+Del, Alt+Tab and Ctrl+Alt+End, and a sticky Windows key
   on the on-screen keyboard.
@@ -58,6 +61,8 @@ Backward-compatible: every route and setting from 1.0.0 still works. Upgrade wit
   unit tests; the self-signed path was checked on the STB.
 - The ISO-list fix with the target actually in its BIOS. It is covered by unit tests that
   hang a fake root.
+- Ctrl+Shift+V from a real keyboard. The paste handler was verified with a synthetic
+  paste event in a headless browser; a physical key press is untested.
 
 ## [1.0.0] - 2026-11-25
 

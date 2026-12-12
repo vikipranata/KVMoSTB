@@ -236,11 +236,18 @@ function isTypingInInput(e) {
 		t.tagName === "SELECT" || t.isContentEditable);
 }
 
+// True while a paste is being typed; keys are ignored so a held Ctrl does not
+// re-press on the target in the middle of the text.
+let pasting = false;
+
 window.addEventListener("keydown", (e) => {
 	if (isTypingInInput(e)) return;
 	// Escape stays with the browser so fullscreen can be exited.
 	if (e.key === "Escape") return;
+	// Ctrl+Shift+V is left to the browser, which fires "paste" below.
+	if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === "KeyV") return;
 	e.preventDefault();
+	if (pasting) return;
 	const isRight = e.location === KeyboardEvent.DOM_KEY_LOCATION_RIGHT ||
 		e.location === KeyboardEvent.DOM_KEY_LOCATION_NUMPAD;
 	if (e.key === "Shift") { shiftHeld = true; applyKbdCase(); }
@@ -497,9 +504,37 @@ async function typeText(text) {
 	return { sent, skipped };
 }
 
+// Ctrl+Shift+V on the console types the local clipboard into the target.
+// The paste event carries the text without the Clipboard API, so it works
+// on plain HTTP too. Registered after clipStatus is defined below.
+
 const clipText = $("clip-text");
 const clipStatus = $("clip-status");
 const btnClipPaste = $("btn-clip-paste");
+
+document.addEventListener("paste", async (e) => {
+	if (isTypingInInput(e) || pasting) return;
+	const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+	e.preventDefault();
+	if (!text) return;
+	pasting = true;
+	// Release Ctrl and Shift so the target does not receive them with the text.
+	for (const code of [17, 16]) {
+		for (const right of [false, true]) {
+			sendHID({ event: EVT.KEY_RELEASE, keycode: code, is_right_modifier_key: right });
+		}
+	}
+	try {
+		const { sent, skipped } = await typeText(text);
+		if (clipStatus) {
+			clipStatus.textContent = sent + " char" + (sent === 1 ? "" : "s") + " pasted" +
+				(skipped ? " (" + skipped + " unsupported skipped)" : "");
+		}
+	} finally {
+		pasting = false;
+	}
+});
+
 if (btnClipPaste) {
 	btnClipPaste.addEventListener("click", async () => {
 		let text = "";
