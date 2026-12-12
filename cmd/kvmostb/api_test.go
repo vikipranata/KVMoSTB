@@ -50,6 +50,17 @@ func TestVideoOfflineAPI(t *testing.T) {
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("set resolution code = %d, want 503", w.Code)
 	}
+
+	w = httptest.NewRecorder()
+	rt.handleVideoReset(w, httptest.NewRequest("POST", "/api/video/reset", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("video reset code = %d, want 503", w.Code)
+	}
+	w = httptest.NewRecorder()
+	rt.handleVideoReset(w, httptest.NewRequest("GET", "/api/video/reset", nil))
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("video reset GET code = %d, want 405", w.Code)
+	}
 }
 
 // TestListenDefault pins the -listen default: env LISTEN_ADDRESS /

@@ -65,6 +65,7 @@ func (r *Runtime) buildRouter() http.Handler {
 	mux.HandleFunc("/api/status", r.handleStatus)
 	mux.HandleFunc("/api/video/resolutions", r.handleResolutions)
 	mux.HandleFunc("/api/video/resolution", r.handleSetResolution)
+	mux.HandleFunc("/api/video/reset", r.handleVideoReset)
 
 	/* Power (Wake-on-LAN) */
 	mux.HandleFunc("/api/power/wol", handleWoL)
@@ -219,6 +220,30 @@ func (r *Runtime) handleSetResolution(w http.ResponseWriter, req *http.Request) 
 		FPS:    fps,
 	})
 	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"stream_info": r.Capture.GetStreamInfo(),
+	})
+}
+
+// handleVideoReset re-enumerates a stuck capture dongle without restarting
+// the service.
+func (r *Runtime) handleVideoReset(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("POST required"))
+		return
+	}
+	if r.Capture == nil {
+		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("video offline"))
+		return
+	}
+	resolutionMu.Lock()
+	defer resolutionMu.Unlock()
+	if err := r.Capture.Reset(); err != nil {
+		logging.Errorf("video reset failed: %v", err)
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
