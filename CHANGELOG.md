@@ -36,6 +36,58 @@ Backward-compatible with 1.1.0. Upgrade with `dpkg -i`; the existing
   overlay) and the README console-layout section now describes full screen and
   the takeover handshake.
 
+### Fixed
+
+- CapsLock paste round-trips: with CapsLock on, pasting `AbC, 09!~ def` used to
+  deliver `abc, )(!~ def`. Root cause: the clipboard-to-keycode path inverted
+  letter case twice and shifted digits against the guest caps state. Letters now
+  invert with caps and digits keep their table shift; the physical and virtual
+  keyboard paths were already correct.
+- The takeover question now names its requester (`stream_handoff.to`), is asked
+  of the stream holder instead of merely the newest tab, and closes immediately
+  when the holder leaves. Root cause: the record was a global broadcast with no
+  requester, the addressee came from presence order, and a bye left the question
+  pending for the full 30 s window.
+- ISO mounts are confined to the search roots: `POST /api/iso/mount?file=` takes
+  a path outside the pool, a directory, or an unresolvable symlink as 400. Root
+  cause: any readable `.iso`-named file on the STB could back the target's
+  CD-ROM.
+- Boot mode fallback is revalidated: when the dongle does not offer the default
+  resolution (or the requested one), capture starts at the first offered menu
+  entry instead of a mode the device never advertised.
+- `GET /api/video/stream` while the capture is stopped answers 503
+  (`video offline`) instead of an empty 200 multipart stream.
+- Screenshots serve the frame the live stream cached instead of draining frames
+  away from the active viewer.
+- Operator booleans: a misspelled `TLS_ENABLED` fails startup with the value in
+  the error; `ISO_AUTO_MOUNT` warns and stays off. Root cause: both switches
+  matched only the literal `true`.
+- TLS self-signed certificates expire and renew on startup, and the key
+  directory (0700) and key file (0600) permissions are reasserted on every TLS
+  start. Root cause: the pair was generated once and never inspected.
+- The HTTP server bounds read-header, read and idle timeouts; the MJPEG write
+  stays unbounded so long streams survive.
+- Packaging: `/etc/kvmostb/kvmostb.env` is chmod 600 on every upgrade, not only
+  on first creation; `kvmostb-gadget.service` fails when all five init attempts
+  fail instead of reporting the retry loop's exit code.
+- The auth gate cleans the request path before the public-path check, so
+  `/favicon/..%2Fapp.js` no longer serves the console bundle to anonymous
+  clients; GET on the mutator routes answers 405; `/login.html` serves the
+  templated login page like `/login`.
+
+### Internal hardening
+
+Audit backlog (32 confirmed findings, all low): session revocation now reaches
+the open HID websocket (logout or expiry stops commands), the websocket has a
+read limit, ACK write deadline, ping/pong and stall fail-fast, the HID
+controller state is locked, the capture frame clock is atomic with injective
+stream tokens (`cid#seq`), the HID writer drop path never parks, presence keys
+are pruned on sweep, handoff bodies cap at 1 MiB, and the gadget `isoFile` is
+locked against status reads. New fixtures: `packaging/checks.sh` and
+`cmd/kvmostb/web/check_test.cjs` (node). Live-checked on the STB after deploy
+(gate, 405 mutators, ISO confinement, templated login, `stream_handoff.to`);
+the CapsLock paste round-trip is fixture-verified, not yet typed on hardware.
+
 ## [1.1.0] - 2026-12-12
 
 Backward-compatible: every route and setting from 1.0.0 still works. Upgrade with
