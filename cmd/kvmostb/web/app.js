@@ -13,6 +13,9 @@
 
 const $ = (id) => document.getElementById(id);
 
+// Per-tab identity: the server tracks live console tabs by this cid.
+const myCID = Math.random().toString(36).slice(2, 10);
+
 async function api(path, opts = {}) {
 	const res = await fetch(path, opts);
 	if (res.status === 401) {
@@ -46,7 +49,7 @@ function showError(el, msg) {
 
 async function pollStatus() {
 	try {
-		const s = await api("/api/status");
+		const s = await api("/api/status?cid=" + myCID);
 		const videoUp = s.capturing && s.width > 0;
 		$("no-signal").style.display = videoUp ? "none" : "";
 		$("kpi-res").textContent = videoUp ? `${s.width}x${s.height}` : "offline";
@@ -64,11 +67,15 @@ async function pollStatus() {
 		$("iso-current").textContent = s.iso_file || "(none)";
 		setISOButton();
 
-		// Handshake: attach when free, wait behind a holder, or answer when asked.
-		const owner = s.stream_cid || "";
+		// Handshake: attach when no other live session, wait behind one, or
+		// answer when asked. Liveness comes from the presence registry, not
+		// from who holds the stream (design rev 2).
 		const handoff = s.stream_handoff;
+		const others = (s.stream_sessions || []).filter((c) => c !== myCID);
+		lastOwner = s.stream_cid || "";
+		lastOthers = others.length;
 		if (!attached && !waiting) {
-			if (owner) {
+			if (others.length) {
 				showHandoffWait();
 			} else if (!handoff || handoff.action !== "pending") {
 				attachStream();
@@ -171,8 +178,6 @@ const stage = $("stage");
 // The cache-busting stamp makes img.src abort the old multipart connection; the
 // server's single-client takeover then hands over to the new one. The cid lets
 // the status API name who holds the stream.
-const myCID = Math.random().toString(36).slice(2, 10);
-
 function streamURL() {
 	return "/api/video/stream?_=" + Date.now() + "&cid=" + myCID;
 }
@@ -187,6 +192,8 @@ function reloadStream() {
 let attached = false;
 let waiting = false;
 let heldAway = false; // our stream was given away; stop re-attaching
+let lastOwner = ""; // stream holder cid from the last status poll
+let lastOthers = 0; // live sessions other than mine from the last status poll
 
 function attachStream() {
 	attached = true;
@@ -231,10 +238,15 @@ $("handoff-deny").addEventListener("click", () => {
 	}).catch(() => {});
 });
 
-// Re-attach on stream error, at most one retry per 1500 ms.
+// Re-attach on stream error, at most one retry per 1500 ms. When another live
+// session holds the stream, ask for it instead of stealing back.
 let lastStreamReattach = 0;
 videoImg.onerror = () => {
 	if (waiting || heldAway) return;
+	if (lastOwner && lastOwner !== myCID && lastOthers) {
+		showHandoffWait();
+		return;
+	}
 	const now = Date.now();
 	if (now - lastStreamReattach < 1500) return;
 	lastStreamReattach = now;
@@ -242,6 +254,11 @@ videoImg.onerror = () => {
 		videoImg.src = streamURL();
 	}, 1500);
 };
+
+// Tell the server this tab is gone so the handshake stops waiting for it.
+addEventListener("pagehide", () => {
+	navigator.sendBeacon("/api/session/bye", JSON.stringify({ cid: myCID }));
+});
 
 /* Fullscreen stretches the stream to the viewport through the :fullscreen CSS rules. */
 $("btn-fullscreen").addEventListener("click", () => {
