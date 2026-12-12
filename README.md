@@ -168,13 +168,23 @@ The board's device tree was added upstream in [ophub/amlogic-s9xxx-armbian#3089]
 | --- | --- |
 | <img src="screenshots/keyboard.png" width="640" alt="The on-screen keyboard card, open"> | <img src="screenshots/virtual-media-mounted.png" width="640" alt="The virtual media card with an ISO mounted"> |
 
+| Stream takeover prompt | Waiting for the holder |
+| --- | --- |
+| <img src="screenshots/handshake-modal.png" width="640" alt="The dialog asking the stream holder whether a new session may take over"> | <img src="screenshots/handshake-wait.png" width="640" alt="The countdown overlay shown to a session waiting for the stream"> |
+
+| Fullscreen | Console, dark theme |
+| --- | --- |
+| <img src="screenshots/fullscreen.png" width="640" alt="Fullscreen: the video edge to edge with only the two floating handles"> | <img src="screenshots/console-dark.png" width="640" alt="The web console in the dark theme"> |
+
 More captures in [`screenshots`](screenshots/)
 
 ## How it works
 
 ### Console layout
 
-The video fills the window. The top bar has the logo and the input status on the left, and the keyboard, screenshot, fullscreen, theme and sign-out buttons on the right. A side panel slides over the video from the left edge. It has four sections: Shortcuts (Power On and three key combinations), Stream Config (resolution, frame rate, Apply and Refresh), Clipboard and Virtual Media. The on-screen keyboard slides up from a handle at the bottom of the video. The status bar on the right shows the stream mode, bitrate, USB state and version.
+The video fills the window. The top bar has the logo and the input status on the left, and the keyboard, screenshot, fullscreen, theme and sign-out buttons on the right. A side panel slides over the video from the left edge. It has four sections: Shortcuts (Power On and three key combinations), Stream Config (resolution, frame rate, Apply and Refresh), Clipboard and Virtual Media. The on-screen keyboard slides up from a handle at the bottom of the video. The status bar on the right shows the stream mode, bitrate, USB state and version. Full screen hides the top bar, the panel and the status bar and leaves only the video plus the two floating handles.
+
+Only one session can hold the video stream. A second session that opens the console asks the holder: allow it and the holder logs out, deny it and the visitor logs out, and after 30 seconds without an answer the visitor takes over and the holder logs out. While waiting, the visitor sees a countdown over the video.
 
 ### Video
 

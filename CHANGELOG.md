@@ -3,6 +3,37 @@
 All notable changes to KVMoSTB. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-12
+
+Backward-compatible with 1.1.0. Upgrade with `dpkg -i`; the existing
+`/etc/kvmostb/kvmostb.env` is kept.
+
+### Added
+
+- Stream takeover handshake. A second browser no longer steals the stream in
+  silence: it asks the holder, which has 30 seconds to answer. Allow logs the
+  holder out and the visitor streams; Deny logs the visitor out and the holder
+  keeps streaming; no answer means the visitor takes over and the holder logs
+  out. The visitor sees a countdown over the video while waiting. Routes:
+  `POST /api/handoff/request` and `POST /api/handoff/answer`; `/api/status`
+  gains `stream_cid` and `stream_handoff`. Not tested live: the Deny path and
+  the 30-second timeout (unit-tested only); Allow was verified on the device.
+
+### Changed
+
+- Full screen fills the whole console: top bar, side panel and status bar hide
+  and only the video plus the two floating handles remain. Root cause: the
+  previous full screen applied to the video stage only, which left the frame
+  and the status bar around the picture. The full-screen screenshot was
+  captured with the `:fullscreen` state emulated because headless Chromium
+  refuses the Fullscreen API; check it on a real browser.
+
+### Documentation
+
+- Screenshots refreshed (console, full screen, takeover prompt, waiting
+  overlay) and the README console-layout section now describes full screen and
+  the takeover handshake.
+
 ## [1.1.0] - 2026-12-12
 
 Backward-compatible: every route and setting from 1.0.0 still works. Upgrade with
