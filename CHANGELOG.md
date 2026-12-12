@@ -87,6 +87,8 @@ locked against status reads. New fixtures: `packaging/checks.sh` and
 `cmd/kvmostb/web/check_test.cjs` (node). Live-checked on the STB after deploy
 (gate, 405 mutators, ISO confinement, templated login, `stream_handoff.to`);
 the CapsLock paste round-trip is fixture-verified, not yet typed on hardware.
+- README captures refreshed against the audit-fix build (all 1920x1080, plus a
+  412x915 mobile view), including the takeover modal and the mounted-ISO card.
 
 ## [1.1.0] - 2026-12-12
 
