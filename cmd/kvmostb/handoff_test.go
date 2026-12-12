@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -212,4 +213,51 @@ func TestHandoffAddresseeIsStreamHolder(t *testing.T) {
 		t.Fatalf("To = %q, want visitor", info.To)
 	}
 	_ = consumer
+}
+
+// A long-lived appliance must not accumulate dead keys: live() prunes
+// expired cids as it sweeps (audit u8).
+func TestPresenceLivePrunesStaleCids(t *testing.T) {
+	var p presence
+	start := time.Now()
+	for i := 0; i < 1000; i++ {
+		// Every key ages past the 20 s TTL.
+		p.touch(fmt.Sprintf("old-%d", i), start.Add(-time.Duration(i+25)*time.Second))
+	}
+	p.touch("fresh", start)
+	live := p.live(start)
+	if len(live) != 1 || live[0] != "fresh" {
+		t.Fatalf("live = %v, want [fresh]", live)
+	}
+	p.mu.Lock()
+	n := len(p.seen)
+	p.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("seen = %d keys after one sweep, want 1", n)
+	}
+}
+
+// A 2 MiB handoff body must not be buffered whole: the decoder stops at the
+// 1 MiB cap (audit u8).
+func TestHandoffBodyCapped(t *testing.T) {
+	rt := &Runtime{}
+	big := `{"cid":"` + strings.Repeat("a", 2<<20) + `"}`
+	cr := &countingReader{r: strings.NewReader(big)}
+	req := httptest.NewRequest("POST", "/api/handoff/request", cr)
+	req.ContentLength = int64(len(big))
+	rt.handleHandoffRequest(httptest.NewRecorder(), req)
+	if cr.n > 1<<20+4096 {
+		t.Fatalf("read %d bytes, want the 1 MiB cap", cr.n)
+	}
+}
+
+type countingReader struct {
+	r *strings.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
 }

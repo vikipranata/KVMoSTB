@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"sort"
@@ -93,8 +94,10 @@ func (s *handoffState) snapshot(now time.Time) *handoffInfo {
 	return &info
 }
 
+// decodeHandoffBody reads at most 1 MiB: an authenticated LAN client has no
+// reason to send more, and the decoder must not buffer a hostile body whole.
 func decodeHandoffBody(r *http.Request, body any) {
-	_ = json.NewDecoder(r.Body).Decode(body)
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(body)
 }
 
 // presenceTTL is how long a tab counts as live without a status poll.
@@ -126,7 +129,8 @@ func (p *presence) bye(cid string) {
 	delete(p.seen, cid)
 }
 
-// live returns the cids seen within presenceTTL, newest first.
+// live returns the cids seen within presenceTTL, newest first, and prunes
+// the expired keys as it sweeps so the map cannot grow without bound.
 func (p *presence) live(now time.Time) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -134,7 +138,9 @@ func (p *presence) live(now time.Time) []string {
 	for cid, at := range p.seen {
 		if now.Sub(at) <= presenceTTL {
 			live = append(live, cid)
+			continue
 		}
+		delete(p.seen, cid)
 	}
 	sort.Slice(live, func(i, j int) bool { return p.seen[live[i]].After(p.seen[live[j]]) })
 	return live
