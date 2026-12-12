@@ -2,6 +2,7 @@ package hid
 
 import (
 	"bytes"
+	"sync"
 	"testing"
 )
 
@@ -171,4 +172,32 @@ func TestMouseReport(t *testing.T) {
 	if got := mw.mouse[24:30]; !bytes.Equal(got, []byte{0x00, 0xFF, 0x7F, 0x00, 0x00, 0x00}) {
 		t.Fatalf("release report = % x, want 00 ff 7f 00 00 00", got)
 	}
+}
+
+// TestControllerConcurrentHandle pins the KB/Mouse state lock: the WS
+// consumer, the reset path (ReleaseAll) and the jiggler goroutine all
+// mutate shared state; -race flags it without the lock.
+func TestControllerConcurrentHandle(t *testing.T) {
+	c := NewController(nil, &mockWriter{})
+	c.StartJiggler()
+	defer c.StopJiggler()
+	var wg sync.WaitGroup
+	for g := 0; g < 4; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := 0; i < 500; i++ {
+				_ = c.Handle(&HIDCommand{Event: EventTypeMouseMove, MouseRelX: 1, MouseRelY: -1})
+				_ = c.Handle(&HIDCommand{Event: EventTypeKeyPress, Keycode: 4 + g})
+				_ = c.Handle(&HIDCommand{Event: EventTypeKeyRelease, Keycode: 4 + g})
+				_ = c.Handle(&HIDCommand{Event: EventTypeMousePress, MouseButton: 1})
+				_ = c.Handle(&HIDCommand{Event: EventTypeMouseRelease, MouseButton: 0})
+				_ = c.Handle(&HIDCommand{Event: EventTypeMouseScroll, MouseScroll: 1})
+				if i%100 == 0 {
+					_ = c.ReleaseAll()
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
 }

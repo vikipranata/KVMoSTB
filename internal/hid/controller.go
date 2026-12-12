@@ -30,6 +30,7 @@ type Controller struct {
 	writer           Writer
 	KB               Keyboard
 	Mouse            Mouse
+	mu               sync.Mutex // guards KB and Mouse across Handle, ReleaseAll and the jiggler
 	activityMu       sync.Mutex
 	lastActivityTime time.Time
 
@@ -57,6 +58,8 @@ func (c *Controller) Handle(cmd *HIDCommand) error {
 	}
 	c.RecordActivity()
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch cmd.Event {
 	case EventTypeKeyPress:
 		return c.KeyPress(uint8(cmd.Keycode), cmd.IsRightModKey)
@@ -163,6 +166,8 @@ func (c *Controller) MouseScroll(tilt int) error {
 
 // ReleaseAll ships idle keyboard + mouse reports (stuck-key recovery).
 func (c *Controller) ReleaseAll() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err := c.writer.WriteKeyboard(c.KB.ReleaseAll()); err != nil {
 		return err
 	}
@@ -198,7 +203,9 @@ func (c *Controller) StartJiggler() {
 				if !nudgeRight {
 					dx = -jigglerMoveAmount
 				}
+				c.mu.Lock()
 				_ = c.MouseNudge(dx, 0)
+				c.mu.Unlock()
 				nudgeRight = !nudgeRight
 			}
 		}
