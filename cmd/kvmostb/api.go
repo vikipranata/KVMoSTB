@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"kvmostb/internal/capture"
 	"kvmostb/internal/gadget"
@@ -27,6 +28,8 @@ type Runtime struct {
 	HID *hid.Controller
 	// Gadget is the configfs gadget (ISO hot-swap, UDC status).
 	Gadget *gadget.Gadget
+	// handoff tracks the in-flight stream takeover question.
+	handoff handoffState
 }
 
 // resolutionMu serialises resolution changes: StopVideoCapture followed by
@@ -70,6 +73,10 @@ func (r *Runtime) buildRouter() http.Handler {
 	/* Power */
 	mux.HandleFunc("/api/power/on", handlePowerOn)
 
+	/* Stream takeover handshake */
+	mux.HandleFunc("/api/handoff/request", r.handleHandoffRequest)
+	mux.HandleFunc("/api/handoff/answer", r.handleHandoffAnswer)
+
 	/* Web console (embedded) */
 	mux.Handle("/", webHandler())
 
@@ -100,22 +107,23 @@ func noCacheAPI(next http.Handler) http.Handler {
 }
 
 type statusResponse struct {
-	VideoDevice    string `json:"video_device"`
-	AudioAvailable bool   `json:"audio_available"`
-	AudioNote      string `json:"audio_note"`
-	HIDAvailable   bool   `json:"hid_available"`
-	UDCState       string `json:"udc_state"`
-	ISOFile        string `json:"iso_file"`
-	Capturing      bool   `json:"capturing"`
-	StreamInfo     string `json:"stream_info"`
-	Width          int    `json:"width"`
-	Height         int    `json:"height"`
-	FPS            int    `json:"fps"`
-	BitrateBps     int64  `json:"bitrate_bps"`
-	PowerOnSource  string `json:"power_on_source"`
-	PowerOnMAC     string `json:"power_on_mac"`
-	PowerOnError   string `json:"power_on_error"`
-	Version        string `json:"version"`
+	VideoDevice    string       `json:"video_device"`
+	AudioAvailable bool         `json:"audio_available"`
+	AudioNote      string       `json:"audio_note"`
+	HIDAvailable   bool         `json:"hid_available"`
+	UDCState       string       `json:"udc_state"`
+	ISOFile        string       `json:"iso_file"`
+	Capturing      bool         `json:"capturing"`
+	StreamInfo     string       `json:"stream_info"`
+	Width          int          `json:"width"`
+	Height         int          `json:"height"`
+	FPS            int          `json:"fps"`
+	BitrateBps     int64        `json:"bitrate_bps"`
+	PowerOnSource  string       `json:"power_on_source"`
+	PowerOnMAC     string       `json:"power_on_mac"`
+	PowerOnError   string       `json:"power_on_error"`
+	StreamHandoff  *handoffInfo `json:"stream_handoff"`
+	Version        string       `json:"version"`
 }
 
 func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
@@ -142,6 +150,7 @@ func (r *Runtime) handleStatus(w http.ResponseWriter, req *http.Request) {
 	} else {
 		status.StreamInfo = "video offline: capture device unavailable"
 	}
+	status.StreamHandoff = r.handoff.snapshot(time.Now())
 	if r.Gadget != nil {
 		status.UDCState = r.Gadget.UDCState()
 		status.ISOFile = r.Gadget.ISOFile()
